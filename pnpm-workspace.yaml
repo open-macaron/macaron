@@ -49,7 +49,7 @@ catalog:
   diff: 9.0.0
   "@octokit/webhooks": 14.2.0
   # Users: GitHub sign-in and sessions (controller), its client (web)
-  better-auth: 1.7.27
+  better-auth: 1.7.28
   # Approved LLM endpoints: only public unicast addresses (IPv4 and IPv6 ranges, IPv4-mapped included)
   ipaddr.js: 2.5.0
   # GitHub, OIDC
