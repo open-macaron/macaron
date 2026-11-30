@@ -3,7 +3,7 @@
 # Base images: Red Hat's hardened (Hummingbird) Node.js, pinned by digest; Renovate bumps
 # them. Unlike UBI's, they carry the fix for CVE-2026-111497 (Node2Shell): libbrotli 1.2.1.
 
-FROM quay.io/hummingbird/nodejs:24-builder@sha256:bf929d72b583368ec6c6f9cb6ff5a555b96c4bc3ddaf7ad0dcba4c6590085d4e AS build
+FROM quay.io/hummingbird/nodejs:24-builder@sha256:646d816794846fb77ef4705dfec3d429b5b7db23313dc9d5efd474482f8420c4 AS build
 USER 0
 RUN npm install --global --no-fund --no-audit pnpm@12.13.0
 WORKDIR /src
@@ -19,7 +19,7 @@ COPY packages/controller packages/controller
 RUN pnpm --filter @open-macaron/controller... run build \
  && pnpm --filter @open-macaron/controller deploy --prod --legacy /opt/app
 
-FROM quay.io/hummingbird/nodejs:24@sha256:3fef28300864adffdb5a35bd4523b213f2123c0316cf57bf7f2118cdc288441a
+FROM quay.io/hummingbird/nodejs:24@sha256:9df9caca4bc0556dbd65d82e7a62036cc4a38618908f79c3be8cc5f4f289ef2e
 ARG VERSION=dev
 ARG REVISION=unknown
 LABEL org.opencontainers.image.title="macaron-controller" \
