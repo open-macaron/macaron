@@ -1,0 +1,26 @@
+{
+  "name": "@open-macaron/providers",
+  "version": "0.0.0",
+  "private": true,
+  "description": "How macaron talks to each kind of LLM endpoint: key checks, model catalogs and prices",
+  "license": "Apache-2.0",
+  "type": "module",
+  "exports": {
+    ".": {
+      "@open-macaron/source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@open-macaron/contracts": "workspace:*",
+    "zod": "catalog:"
+  }
+}

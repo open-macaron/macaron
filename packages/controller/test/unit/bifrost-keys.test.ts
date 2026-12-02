@@ -3,7 +3,7 @@ import { setupServer } from "msw/node";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { z } from "zod";
 import { BifrostKeys } from "../../src/budget/bifrost-keys.ts";
-import { PriceList } from "../../src/budget/price-list.ts";
+import type { KeyModel, Upstream } from "../../src/budget/run-keys.ts";
 import { UpstreamError } from "../../src/common/errors.ts";
 import type { BifrostEnv } from "../../src/config/env.ts";
 
@@ -13,21 +13,16 @@ const settings: BifrostEnv = {
   publicUrl: "https://macaron.example.test/llm/anthropic",
   username: "macaron",
   password: "admin-password-0000000000",
-  pricingFile: "/unused",
   requestsPerMinute: 60,
 };
-const prices = PriceList.of(
-  new Map([
-    ["claude-sonnet-5-5", { input_cost_per_token: 3e-6, output_cost_per_token: 1.5e-5, cache_read_input_token_cost: 3e-7 }],
-    ["claude-haiku-5-5", { input_cost_per_token: 1e-6, output_cost_per_token: 5e-6 }],
-    ["free-preview", { input_cost_per_token: 0, output_cost_per_token: 0 }],
-  ]),
-  new Map([["free-preview", 5_000_000]]),
-);
+/** Catalog models, as the launcher hands them over. */
+const SONNET: KeyModel = { name: "claude-sonnet-5-5", upstreamId: "claude-sonnet-5-5", price: { free: false, patch: { input_cost_per_token: 3e-6, output_cost_per_token: 1.5e-5, cache_read_input_token_cost: 3e-7 } } };
+const HAIKU: KeyModel = { name: "claude-haiku-5-5", upstreamId: "claude-haiku-5-5", price: { free: false, patch: { input_cost_per_token: 1e-6, output_cost_per_token: 5e-6 } } };
+const FREE: KeyModel = { name: "free-preview", upstreamId: "free-preview", price: { free: true, maxRunTokens: 5_000_000 } };
 const ENDPOINT = "0a8c5f8e-7a51-4c8e-9a4e-3f1d2b6c7d8e";
 const PROVIDER = `macaron-ep-${ENDPOINT}`;
 const USER_KEY = "sk-ant-user-secret-0000001234";
-const upstream = { endpointId: ENDPOINT, baseUrl: "https://gateway.example.com", key: USER_KEY };
+const upstream: Upstream = { endpointId: ENDPOINT, baseUrl: "https://gateway.example.com", key: USER_KEY, gateway: { providerType: "anthropic", aliases: false } };
 const AT = "2026-10-19T12:00:00Z";
 
 /** Bifrost's admin API, as far as BifrostKeys uses it: providers, their keys, price overrides, virtual keys. */
@@ -43,7 +38,7 @@ let bifrost: FakeBifrost;
 
 const Body = z.record(z.string(), z.unknown());
 const ProviderBody = z.object({ provider: z.string(), network_config: z.object({ base_url: z.string() }) });
-const KeyBody = z.object({ id: z.string(), name: z.string(), value: z.string() });
+const KeyBody = z.object({ id: z.string(), name: z.string(), value: z.string(), models: z.array(z.string()), aliases: z.record(z.string(), z.string()).optional() });
 const OverrideBody = z.object({ pattern: z.string(), provider_id: z.string(), patch: z.record(z.string(), z.number()) });
 const VirtualKeyBody = z.object({ name: z.string(), provider_configs: z.array(z.object({ provider: z.string(), key_ids: z.array(z.string()) })) });
 
@@ -100,6 +95,7 @@ const server = setupServer(
     const provider = bifrost.providers.get(String(params["provider"]));
     if (provider === undefined) return HttpResponse.json({ error: "not found" }, { status: 404 });
     bifrost.calls.push(`add key ${body.id}`);
+    bifrost.bodies.set("upstream key", { models: body.models, aliases: body.aliases });
     provider.keys.set(body.id, { name: body.name, value: body.value });
     return HttpResponse.json({ id: body.id, name: body.name });
   }),
@@ -166,7 +162,7 @@ afterAll(() => {
   server.close();
 });
 
-const keys = (): BifrostKeys => new BifrostKeys(settings, prices);
+const keys = (): BifrostKeys => new BifrostKeys(settings);
 const expires = new Date("2026-10-19T13:15:00Z");
 
 describe("BifrostKeys.tokenUsage", () => {
@@ -191,7 +187,7 @@ describe("BifrostKeys.tokenUsage", () => {
 
 describe("BifrostKeys.create", () => {
   it("creates the endpoint's provider and prices, adds the user's key for this run, and binds the virtual key to it alone", async () => {
-    const key = await keys().create("macaron-run-r1", { usd: 0.5 }, expires, ["claude-sonnet-5-5", "claude-haiku-5-5", "claude-sonnet-5-5"], upstream);
+    const key = await keys().create("macaron-run-r1", { usd: 0.5 }, expires, [SONNET, HAIKU, SONNET], upstream);
 
     expect(key).toEqual({ key: "sk-bf-run-key", hash: "vk-1" });
     expect(bifrost.calls).toEqual([`create provider ${PROVIDER}`, "price claude-sonnet-5-5", "price claude-haiku-5-5", "add key macaron-run-r1"]);
@@ -215,44 +211,51 @@ describe("BifrostKeys.create", () => {
   });
 
   it("caps a run key by tokens when asked, for the key's whole life", async () => {
-    await keys().create("macaron-run-r6", { usd: 0.5, tokens: 2_000_000 }, expires, ["claude-haiku-5-5"], upstream);
+    await keys().create("macaron-run-r6", { usd: 0.5, tokens: 2_000_000 }, expires, [HAIKU], upstream);
 
     expect(bifrost.bodies.get("virtual key")).toMatchObject({
       rate_limit: { token_max_limit: 2_000_000, token_reset_duration: "1Y", request_max_limit: 60, request_reset_duration: "1m" },
     });
   });
 
-  it("mints a key for a free model, priced at zero over the pinned list", async () => {
-    await keys().create("macaron-run-r7", { usd: 0.5, tokens: 5_000_000 }, expires, ["free-preview"], upstream);
+  it("mints a key for a free model, priced at zero", async () => {
+    await keys().create("macaron-run-r7", { usd: 0.5, tokens: 5_000_000 }, expires, [FREE], upstream);
 
     expect(bifrost.overrides.find((override) => override.pattern === "free-preview")?.patch).toEqual({ input_cost_per_token: 0, output_cost_per_token: 0 });
   });
 
-  it("reuses the endpoint's provider and prices, bringing a changed price back to the pinned one", async () => {
+  it("reuses the endpoint's provider and prices, bringing a changed price back to the catalog's", async () => {
     bifrost.providers.set(PROVIDER, { baseUrl: "https://gateway.example.com/", keys: new Map() });
     bifrost.overrides.push({ id: "po-1", pattern: "claude-haiku-5-5", provider: PROVIDER, patch: { input_cost_per_token: 1e-6, output_cost_per_token: 5e-6 } });
     bifrost.overrides.push({ id: "po-2", pattern: "claude-sonnet-5-5", provider: PROVIDER, patch: { input_cost_per_token: 1e-9, output_cost_per_token: 1e-9 } });
 
-    await keys().create("macaron-run-r2", { usd: 0.5 }, expires, ["claude-sonnet-5-5", "claude-haiku-5-5"], upstream);
+    await keys().create("macaron-run-r2", { usd: 0.5 }, expires, [SONNET, HAIKU], upstream);
 
     expect(bifrost.calls).toEqual(["reprice po-2", "add key macaron-run-r2"]);
   });
 
   it("refuses an endpoint whose provider points at another host", async () => {
     bifrost.providers.set(PROVIDER, { baseUrl: "https://elsewhere.example.com", keys: new Map() });
-    await expect(keys().create("macaron-run-r3", { usd: 0.5 }, expires, ["claude-haiku-5-5"], upstream)).rejects.toThrow(/points at https:\/\/elsewhere/);
+    await expect(keys().create("macaron-run-r3", { usd: 0.5 }, expires, [HAIKU], upstream)).rejects.toThrow(/points at https:\/\/elsewhere/);
     expect(bifrost.providers.get(PROVIDER)?.keys.size).toBe(0);
   });
 
-  it("refuses a model without a pinned price before calling Bifrost", async () => {
-    await expect(keys().create("macaron-run-r4", { usd: 0.5 }, expires, ["claude-haiku-5-5", "vendor/unpriced"], upstream)).rejects.toThrow(/no price or free mark for vendor\/unpriced/);
+  it("refuses to rename a model for an endpoint whose gateway can't, before calling Bifrost", async () => {
+    const renamed: KeyModel = { ...HAIKU, upstreamId: "vendor/claude-haiku-5.5" };
+    await expect(keys().create("macaron-run-r4", { usd: 0.5 }, expires, [renamed], upstream)).rejects.toThrow(/can't be renamed \(claude-haiku-5-5\)/);
     expect(bifrost.calls).toEqual([]);
+  });
+
+  it("maps a run's model name to the endpoint's own on the user's key, when the gateway can", async () => {
+    const renamed: KeyModel = { ...HAIKU, upstreamId: "vendor/claude-haiku-5.5" };
+    await keys().create("macaron-run-r8", { usd: 0.5 }, expires, [renamed], { ...upstream, gateway: { providerType: "anthropic", aliases: true } });
+    expect(bifrost.bodies.get("upstream key")).toEqual({ models: ["claude-haiku-5-5"], aliases: { "claude-haiku-5-5": "vendor/claude-haiku-5.5" } });
   });
 
   it("removes the user's key when the virtual key can't be created, and never repeats Bifrost's answer", async () => {
     bifrost.failVirtualKey = true;
     const failure = await keys()
-      .create("macaron-run-r5", { usd: 0.5 }, expires, ["claude-haiku-5-5"], upstream)
+      .create("macaron-run-r5", { usd: 0.5 }, expires, [HAIKU], upstream)
       .then(() => undefined, (error: unknown) => error);
     expect(failure).toBeInstanceOf(UpstreamError);
     expect(String(failure)).not.toContain(USER_KEY);
@@ -263,7 +266,7 @@ describe("BifrostKeys.create", () => {
 describe("BifrostKeys after a run", () => {
   async function minted(): Promise<BifrostKeys> {
     const bifrostKeys = keys();
-    await bifrostKeys.create("macaron-run-r6", { usd: 0.5 }, expires, ["claude-haiku-5-5"], upstream);
+    await bifrostKeys.create("macaron-run-r6", { usd: 0.5 }, expires, [HAIKU], upstream);
     return bifrostKeys;
   }
 

@@ -33,6 +33,7 @@
     "@octokit/rest": "catalog:",
     "@octokit/webhooks": "catalog:",
     "@open-macaron/contracts": "workspace:*",
+    "@open-macaron/providers": "workspace:*",
     "@open-macaron/review": "workspace:*",
     "@secretlint/core": "catalog:",
     "@sindresorhus/slugify": "catalog:",

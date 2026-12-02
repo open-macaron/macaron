@@ -7,7 +7,7 @@ import { TicketAlreadyRedeemed, TicketRejected } from "../common/errors.ts";
 import type { Route } from "../routing/routes.ts";
 import type { UsdMicros } from "../common/money.ts";
 import type { Db } from "../db/db.module.ts";
-import { effects, ledger, runs, threads } from "../db/schema.ts";
+import { effects, ledger, runModels, runs, threads } from "../db/schema.ts";
 
 /** Whom a ledger row's money is counted against. */
 export interface LedgerAttribution {
@@ -39,6 +39,8 @@ export interface NewRun {
   readonly payerId: string;
   /** The payer's key it is billed to, whose caps it counts against; null only in tests that need no key. */
   readonly llmKeyId: string | null;
+  /** The catalog model and price each role is minted with (run_models); none in tests that need no catalog. */
+  readonly models?: readonly { readonly role: "model" | "fast" | "review"; readonly modelId: string; readonly priceId: string }[];
 }
 
 /** What a key was billed and used over a month, and what its runs in progress hold back. */
@@ -122,6 +124,7 @@ export class RunsRepository {
         })
         .returning();
       if (created === undefined) throw new Error("run insert returned nothing");
+      if (run.models !== undefined && run.models.length > 0) await tx.insert(runModels).values(run.models.map((model) => ({ runId: created.id, ...model })));
       return created;
     });
   }

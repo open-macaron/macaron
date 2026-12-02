@@ -14,7 +14,6 @@ export function testEnv(overrides: Readonly<Record<string, string>> = {}): AppEn
     BIFROST_ADMIN_URL: "http://macaron-bifrost:8080",
     BIFROST_PUBLIC_URL: "https://macaron.example.test/llm/anthropic",
     BIFROST_ADMIN_PASSWORD: "bifrost-admin-password-000",
-    LLM_PRICING_FILE: "/etc/macaron/pricing/pricing.json",
     WEBHOOK_HMAC: "0123456789abcdef0123456789abcdef",
     ...overrides,
   });

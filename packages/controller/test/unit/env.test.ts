@@ -14,14 +14,17 @@ describe("Bifrost", () => {
       publicUrl: "https://macaron.example.test/llm/anthropic",
       username: "macaron",
       password: "bifrost-admin-password-000",
-      pricingFile: "/etc/macaron/pricing/pricing.json",
       requestsPerMinute: 60,
     });
   });
 
-  it("is required, prices included: without them no endpoint's provider could be priced", () => {
+  it("is required", () => {
     expect(() => testEnv({ BIFROST_ADMIN_URL: "" })).toThrow(/BIFROST_ADMIN_URL/);
-    expect(() => testEnv({ LLM_PRICING_FILE: "" })).toThrow(/LLM_PRICING_FILE/);
+  });
+
+  it("no longer needs the pinned price list, and still accepts it as the deployment sets it", () => {
+    expect(testEnv().bifrost).not.toHaveProperty("pricingFile");
+    expect(testEnv({ LLM_PRICING_FILE: "/etc/macaron/pricing/pricing.json" }).bifrost.adminUrl).toBe("http://macaron-bifrost:8080");
   });
 
   it("refuses a public URL runners would reach in clear text", () => {

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { CreateEndpoint, RepoSlug } from "@open-macaron/contracts";
+import { EndpointDefault, RepoSlug } from "@open-macaron/contracts";
 
 const Secret = z.string().min(20, "looks too short to be a real credential");
 
@@ -47,8 +47,11 @@ const RawEnv = z.object({
   BIFROST_PUBLIC_URL: z.url({ protocol: /^https$/ }),
   BIFROST_ADMIN_USERNAME: z.string().min(1).default("macaron"),
   BIFROST_ADMIN_PASSWORD: Secret,
-  /** The pinned list prices (deploy/bifrost/pricing.json, mounted from Bifrost's ConfigMap): each endpoint's provider is priced from it. */
-  LLM_PRICING_FILE: z.string().startsWith("/", "an absolute path"),
+  /**
+   * Ignored: prices are each endpoint's catalog now (the database). Still accepted, as the
+   * deployment sets it for a previous release a rollback would bring back; removed later.
+   */
+  LLM_PRICING_FILE: z.string().optional(),
   /**
    * Requests per minute a run's key may start. Bifrost checks a budget before a request and charges
    * it after, so this bounds how many requests can be in flight past the limit.
@@ -77,7 +80,7 @@ const RawEnv = z.object({
         return z.NEVER;
       }
     })
-    .pipe(z.array(CreateEndpoint))
+    .pipe(z.array(EndpointDefault))
     .default([]),
   /**
    * The directory of the key-encryption keys users' LLM keys are sealed under (the Secret
@@ -109,7 +112,6 @@ export interface BifrostEnv {
   readonly publicUrl: string;
   readonly username: string;
   readonly password: string;
-  readonly pricingFile: string;
   readonly requestsPerMinute: number;
 }
 
@@ -125,7 +127,6 @@ export const Env = RawEnv.transform((raw, ctx) => {
     publicUrl: raw.BIFROST_PUBLIC_URL,
     username: raw.BIFROST_ADMIN_USERNAME,
     password: raw.BIFROST_ADMIN_PASSWORD,
-    pricingFile: raw.LLM_PRICING_FILE,
     requestsPerMinute: raw.BIFROST_REQUESTS_PER_MINUTE,
   };
   let publishedConfig: PublishedConfigEnv | undefined;

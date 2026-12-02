@@ -4,10 +4,13 @@ import {
   boolean,
   bytea,
   check,
+  foreignKey,
   index,
   integer,
   jsonb,
+  type AnyPgColumn,
   pgEnum,
+  type PgTableExtraConfigValue,
   pgTable,
   primaryKey,
   text,
@@ -15,7 +18,7 @@ import {
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
-import { Capability, DEFAULT_MONTHLY_TOKEN_CAP, type ModelPreference, type RunContext } from "@open-macaron/contracts";
+import { Capability, DEFAULT_MONTHLY_TOKEN_CAP, type ModelPreference, type PricePatch, type RunContext } from "@open-macaron/contracts";
 import type { Route } from "../routing/routes.ts";
 
 /** Money is stored as integer micro-dollars: no floating point anywhere near a bill. */
@@ -370,17 +373,119 @@ export const databaseBackups = pgTable(
  * unique and never updated (no route changes it): disabling one and approving another is the only
  * way to move, so a saved key can't be redirected to a new host.
  */
-export const llmEndpoints = pgTable("llm_endpoints", {
-  id: uuid("id").primaryKey().defaultRandom(),
-  name: text("name").notNull(),
-  baseUrl: text("base_url").notNull().unique(),
-  enabled: boolean("enabled").notNull().default(true),
-  pricingNote: text("pricing_note"),
-  /** Null for the deployment's defaults (LLM_ENDPOINT_DEFAULTS). */
-  createdBy: text("created_by").references(() => users.id, { onDelete: "restrict" }),
-  createdAt: createdAt(),
-  updatedAt: updatedAt(),
-});
+/** How macaron talks to an endpoint (packages/providers). Both values exist from the start: a version without a provider refuses its endpoints. */
+export const endpointProvider = pgEnum("endpoint_provider", ["generic", "openrouter"]);
+
+export const llmEndpoints = pgTable(
+  "llm_endpoints",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    name: text("name").notNull(),
+    /** Never changes, like the base URL. */
+    provider: endpointProvider("provider").notNull().default("generic"),
+    baseUrl: text("base_url").notNull().unique(),
+    enabled: boolean("enabled").notNull().default(true),
+    pricingNote: text("pricing_note"),
+    /** The models runs use when a key picks none; one of the endpoint's own (composite keys). */
+    defaultModelId: uuid("default_model_id"),
+    defaultFastModelId: uuid("default_fast_model_id"),
+    /** Null for the deployment's defaults (LLM_ENDPOINT_DEFAULTS). */
+    createdBy: text("created_by").references(() => users.id, { onDelete: "restrict" }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (table): PgTableExtraConfigValue[] => [
+    foreignKey({ name: "llm_endpoints_default_model_fkey", columns: [table.id, table.defaultModelId], foreignColumns: [llmEndpointModels.endpointId, llmEndpointModels.id] }).onDelete("restrict"),
+    foreignKey({ name: "llm_endpoints_default_fast_model_fkey", columns: [table.id, table.defaultFastModelId], foreignColumns: [llmEndpointModels.endpointId, llmEndpointModels.id] }).onDelete("restrict"),
+  ],
+);
+
+/** Where a price came from: the seed of the catalogs' migration, an administrator's upload, or a provider's feed. */
+export const llmPriceSource = pgEnum("llm_price_source", ["seed", "upload", "feed"]);
+
+/**
+ * The models of each endpoint's catalog. Never deleted: a model an upload or a feed drops loses its
+ * price (runs refuse it), and an administrator stops offering it.
+ */
+export const llmEndpointModels = pgTable(
+  "llm_endpoint_models",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    endpointId: uuid("endpoint_id")
+      .notNull()
+      .references((): AnyPgColumn => llmEndpoints.id, { onDelete: "restrict" }),
+    /** What runs send, and Bifrost lists and prices. */
+    name: text("name").notNull(),
+    /** What the endpoint calls it: the name, unless the gateway aliases one to the other. */
+    upstreamId: text("upstream_id").notNull(),
+    label: text("label"),
+    readsImages: boolean("reads_images").notNull(),
+    /** An administrator offers it to the endpoint's users. */
+    offered: boolean("offered").notNull().default(false),
+    /** Its current price, one of its own (composite key); null when its source gives none usable. */
+    priceId: uuid("price_id"),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (table): PgTableExtraConfigValue[] => [
+    uniqueIndex("llm_endpoint_models_endpoint_name").on(table.endpointId, table.name),
+    uniqueIndex("llm_endpoint_models_endpoint_id").on(table.endpointId, table.id),
+    foreignKey({ name: "llm_endpoint_models_price_fkey", columns: [table.id, table.priceId], foreignColumns: [llmModelPrices.modelId, llmModelPrices.id] }).onDelete("restrict"),
+  ],
+);
+
+/**
+ * Append-only: every price each model had. A feed can never make a model free: only an
+ * administrator's upload, or the seed, says a model costs nothing (and caps its runs by tokens).
+ */
+export const llmModelPrices = pgTable(
+  "llm_model_prices",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    modelId: uuid("model_id")
+      .notNull()
+      .references((): AnyPgColumn => llmEndpointModels.id, { onDelete: "restrict" }),
+    source: llmPriceSource("source").notNull(),
+    /** The administrator who uploaded it; null for the seed and feeds. */
+    setBy: text("set_by").references(() => users.id, { onDelete: "restrict" }),
+    free: boolean("free").notNull(),
+    /** A free model's ceiling on one run's tokens. */
+    maxRunTokens: bigint("max_run_tokens", { mode: "number" }),
+    /** A paid model's prices, by Bifrost's price-patch fields, in USD. */
+    patch: jsonb("patch").$type<PricePatch>(),
+    at: createdAt(),
+  },
+  (table): PgTableExtraConfigValue[] => [
+    uniqueIndex("llm_model_prices_model_id").on(table.modelId, table.id),
+    index("llm_model_prices_model_at").on(table.modelId, table.at),
+    // IS NOT NULL first: a check that evaluates to NULL passes.
+    check(
+      "llm_model_prices_free_or_priced",
+      sql`(${table.free} AND ${table.maxRunTokens} IS NOT NULL AND ${table.maxRunTokens} > 0 AND ${table.patch} IS NULL) OR (NOT ${table.free} AND ${table.patch} IS NOT NULL AND ${table.maxRunTokens} IS NULL)`,
+    ),
+    check("llm_model_prices_feed_never_free", sql`NOT ${table.free} OR ${table.source} <> 'feed'`),
+  ],
+);
+
+export const runModelRole = pgEnum("run_model_role", ["model", "fast", "review"]);
+
+/** What each role of a run was minted with: settlement and reports read this, never live prices. */
+export const runModels = pgTable(
+  "run_models",
+  {
+    runId: uuid("run_id")
+      .notNull()
+      .references(() => runs.id, { onDelete: "restrict" }),
+    role: runModelRole("role").notNull(),
+    modelId: uuid("model_id").notNull(),
+    priceId: uuid("price_id").notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.runId, table.role] }),
+    index("run_models_model").on(table.modelId),
+    foreignKey({ name: "run_models_price_fkey", columns: [table.modelId, table.priceId], foreignColumns: [llmModelPrices.modelId, llmModelPrices.id] }).onDelete("restrict"),
+  ],
+);
 
 export const llmKeyStatus = pgEnum("llm_key_status", ["valid", "rejected"]);
 /** What happened to a user's key; the user sees these on their key page. */

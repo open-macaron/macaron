@@ -1,11 +1,12 @@
 import { Inject, Injectable, Logger } from "@nestjs/common";
 import { InjectDrizzle } from "@nestjs/drizzle";
-import { type AddLlmKey, type LlmKey, type LlmKeyEvents, MAX_LLM_KEYS, type MyLlmKeys, type ReplaceLlmKey, type SavedLlmKey, type SetKeyTarget, type UpdateLlmKey } from "@open-macaron/contracts";
+import { type AddLlmKey, type LlmKey, type LlmKeyEvents, MAX_LLM_KEYS, type MyLlmKeys, type ProviderId, type ReplaceLlmKey, type SavedLlmKey, type SetKeyTarget, type UpdateLlmKey } from "@open-macaron/contracts";
 import { and, asc, count, desc, eq, gte, inArray, lt, ne, or, sql } from "drizzle-orm";
+import type { Gateway, KeyCheck } from "@open-macaron/providers";
 import { keyDeletedMeanwhile, MonthlyCapService } from "../accounts/monthly-cap.service.ts";
+import { type EndpointRef, unsupported } from "../catalog/provider-registry.ts";
 import type { SessionUser } from "../accounts/sessions.service.ts";
 import { Clock } from "../common/clock.ts";
-import { CONFIGURED_MODELS } from "../config/configured-models.ts";
 import { decodeCursor, encodeCursor } from "../common/cursor.ts";
 import { describeError, FieldRefused, FreshSessionRequired, KeyStorageUnavailable, TooManyAttempts } from "../common/errors.ts";
 import type { Upstream } from "../budget/run-keys.ts";
@@ -14,7 +15,6 @@ import type { Db } from "../db/db.module.ts";
 import { llmEndpoints, llmKeyEvents, llmKeys, llmKeyTargets, runs, threads } from "../db/schema.ts";
 import { RESOLVE } from "../endpoints/endpoints.service.ts";
 import { publicHostRefusal, type Resolve } from "../endpoints/public-address.ts";
-import { PROBE, type Probe } from "./key-check.ts";
 import { KeyRing, keyAad } from "./key-ring.ts";
 
 /** The key ring, or undefined when this deployment has no LLM_KEK_DIR. */
@@ -36,7 +36,18 @@ type EndpointRow = typeof llmEndpoints.$inferSelect;
 export interface ChosenKey {
   readonly id: string;
   readonly name: string;
+  /** The endpoint it pays on: where the run's models and prices come from. */
+  readonly endpointId: string;
 }
+
+/** Checks a key with its endpoint, as the endpoint's provider does (ProviderRegistry.checkKey). */
+export type KeyChecker = (endpoint: EndpointRef, key: string) => Promise<KeyCheck>;
+export const KEY_CHECK = Symbol("KEY_CHECK");
+/** The names of the models an endpoint offers its users. */
+export type OfferedModels = (endpointId: string) => Promise<readonly string[]>;
+export const OFFERED_MODELS = Symbol("OFFERED_MODELS");
+/** How the gateway reaches an endpoint of each provider (ProviderRegistry.gateway); undefined when unsupported. */
+export const GATEWAYS = Symbol("GATEWAYS");
 
 /** The organisation of a repository (`owner/name`, any case), and both as targets name them. */
 export function targetsOf(repo: string): { readonly repo: string; readonly org: string } {
@@ -70,9 +81,10 @@ export class LlmKeysService {
   constructor(
     @InjectDrizzle() private readonly db: Db,
     @Inject(KEY_RING) private readonly ring: KeyRing | undefined,
-    @Inject(PROBE) private readonly probe: Probe,
+    @Inject(KEY_CHECK) private readonly checkKey: KeyChecker,
     @Inject(RESOLVE) private readonly resolve: Resolve,
-    @Inject(CONFIGURED_MODELS) private readonly configuredModels: () => readonly string[],
+    @Inject(OFFERED_MODELS) private readonly offeredModels: OfferedModels,
+    @Inject(GATEWAYS) private readonly gateways: (provider: ProviderId) => Gateway | undefined,
     private readonly caps: MonthlyCapService,
     private readonly clock: Clock,
   ) {}
@@ -85,7 +97,7 @@ export class LlmKeysService {
       .where(eq(llmKeys.userId, user.id))
       .orderBy(desc(llmKeys.isDefault), asc(llmKeys.name));
     const endpoints = await this.db
-      .select({ id: llmEndpoints.id, name: llmEndpoints.name, baseUrl: llmEndpoints.baseUrl, pricingNote: llmEndpoints.pricingNote })
+      .select({ id: llmEndpoints.id, name: llmEndpoints.name, provider: llmEndpoints.provider, baseUrl: llmEndpoints.baseUrl, pricingNote: llmEndpoints.pricingNote })
       .from(llmEndpoints)
       .where(eq(llmEndpoints.enabled, true))
       .orderBy(llmEndpoints.createdAt);
@@ -200,7 +212,7 @@ export class LlmKeysService {
     if (hostRefusal !== undefined) throw new FieldRefused("endpointId", `This endpoint can't be used now: ${hostRefusal}.`);
 
     const last4 = key.slice(-4);
-    const result = await this.probe(endpoint.baseUrl, key);
+    const result = await this.checkKey(endpoint, key);
     if (result.outcome !== "accepted") {
       const rejected = result.outcome === "rejected";
       const detail = rejected ? `HTTP ${String(result.status)}` : result.reason;
@@ -212,7 +224,7 @@ export class LlmKeysService {
       );
     }
     const listed = new Set(result.models);
-    return { endpoint, last4, missingModels: this.configuredModels().filter((model) => !listed.has(model)) };
+    return { endpoint, last4, missingModels: (await this.offeredModels(endpoint.id)).filter((model) => !listed.has(model)) };
   }
 
   /** Renames a key, makes it the default, or changes its monthly caps. */
@@ -302,15 +314,15 @@ export class LlmKeysService {
   async keyFor(userId: string, repo: string, settings: string): Promise<{ readonly key: ChosenKey } | { readonly refusal: string }> {
     const { repo: slug, org } = targetsOf(repo);
     const named = await this.db
-      .select({ target: llmKeyTargets.target, id: llmKeys.id, name: llmKeys.name })
+      .select({ target: llmKeyTargets.target, id: llmKeys.id, name: llmKeys.name, endpointId: llmKeys.endpointId })
       .from(llmKeyTargets)
       .innerJoin(llmKeys, eq(llmKeys.id, llmKeyTargets.keyId))
       .where(and(eq(llmKeyTargets.userId, userId), inArray(llmKeyTargets.target, [slug, org])));
     const chosen = named.find((row) => row.target === slug) ?? named.find((row) => row.target === org);
-    if (chosen !== undefined) return { key: { id: chosen.id, name: chosen.name } };
-    const keys = await this.db.select({ id: llmKeys.id, name: llmKeys.name, isDefault: llmKeys.isDefault }).from(llmKeys).where(eq(llmKeys.userId, userId));
+    if (chosen !== undefined) return { key: { id: chosen.id, name: chosen.name, endpointId: chosen.endpointId } };
+    const keys = await this.db.select({ id: llmKeys.id, name: llmKeys.name, isDefault: llmKeys.isDefault, endpointId: llmKeys.endpointId }).from(llmKeys).where(eq(llmKeys.userId, userId));
     const fallback = keys.find((key) => key.isDefault);
-    if (fallback !== undefined) return { key: { id: fallback.id, name: fallback.name } };
+    if (fallback !== undefined) return { key: { id: fallback.id, name: fallback.name, endpointId: fallback.endpointId } };
     if (keys.length === 0) return { refusal: `the bot runs on the LLM key of whoever asks, and there's none saved for this account: save one on macaron (${settings})` };
     return { refusal: `this account has no default LLM key, and none of its keys is set for ${repo}: make one the default, or set one for ${repo} (${settings})` };
   }
@@ -330,6 +342,8 @@ export class LlmKeysService {
     if (row === undefined) return { refusal: keyDeletedMeanwhile(settings) };
     const { key, endpoint } = row;
     if (!endpoint.enabled) return { refusal: `${named} is for ${endpoint.name}, which an administrator disabled: save a key for another endpoint (${settings})` };
+    const gateway = this.gateways(endpoint.provider);
+    if (gateway === undefined) return { refusal: `${named} is for ${endpoint.name}: ${unsupported(endpoint.provider)}` };
     if (key.status === "rejected") return { refusal: `${endpoint.name} refused ${named}: save it again, or another one (${settings})` };
     const ring = this.ring;
     if (ring?.has(key.kekVersion) !== true) return { refusal: `${named} can't be read on this deployment: save it again (${settings})` };
@@ -340,7 +354,7 @@ export class LlmKeysService {
       this.logger.error(`the sealed key ${key.id} of user ${userId} doesn't open: ${describeError(error)}`);
       return { refusal: `${named} can't be read: save it again (${settings})` };
     }
-    const result = await this.probe(endpoint.baseUrl, plain);
+    const result = await this.checkKey(endpoint, plain);
     const now = this.clock.now();
     if (result.outcome === "rejected") {
       await this.db.transaction(async (tx) => {
@@ -351,7 +365,7 @@ export class LlmKeysService {
     }
     if (result.outcome === "unreachable") return { refusal: `${endpoint.name} couldn't be reached to check ${named} (${result.reason}): try again in a moment` };
     await this.db.update(llmKeys).set({ validatedAt: now }).where(eq(llmKeys.id, key.id));
-    return { upstream: { endpointId: endpoint.id, baseUrl: endpoint.baseUrl, key: plain, last4: key.last4 } };
+    return { upstream: { endpointId: endpoint.id, baseUrl: endpoint.baseUrl, key: plain, gateway, last4: key.last4 } };
   }
 
   /** The key's history: `runId` was started on it. */

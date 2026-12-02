@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { BudgetService, RUN_KEY_PREFIX } from "../../src/budget/budget.service.ts";
 import { UpstreamError } from "../../src/common/errors.ts";
-import { type KeyStatus, type ProvisionedKey, RunKeys, type RunLimits, type TokenUsage, type Upstream } from "../../src/budget/run-keys.ts";
+import { type KeyModel, type KeyStatus, type ProvisionedKey, RunKeys, type RunLimits, type TokenUsage, type Upstream } from "../../src/budget/run-keys.ts";
 import { FakeClock } from "../support/fakes.ts";
 
 /** Records every call, so a test can tell what reached the gateway. */
@@ -11,10 +11,7 @@ class RecordingKeys extends RunKeys {
   readonly usageLagMs = 15_000;
   tokens: TokenUsage | undefined;
 
-  constructor(
-    private readonly listed: readonly KeyStatus[] = [],
-    private readonly priced: ReadonlySet<string> = new Set(["model-a", "model-b"]),
-  ) {
+  constructor(private readonly listed: readonly KeyStatus[] = []) {
     super();
   }
 
@@ -23,12 +20,8 @@ class RecordingKeys extends RunKeys {
     return Promise.resolve();
   }
 
-  unbillable(models: readonly string[]): Promise<string[]> {
-    return Promise.resolve(models.filter((model) => !this.priced.has(model)));
-  }
-
-  create(name: string, limits: RunLimits, expiresAt: Date, models: readonly string[], upstream: Upstream): Promise<ProvisionedKey> {
-    this.calls.push(`create ${name} ${String(limits.usd)} ${String(limits.tokens ?? "-")} ${expiresAt.toISOString()} ${models.join(",")} on ${upstream.endpointId}`);
+  create(name: string, limits: RunLimits, expiresAt: Date, models: readonly KeyModel[], upstream: Upstream): Promise<ProvisionedKey> {
+    this.calls.push(`create ${name} ${String(limits.usd)} ${String(limits.tokens ?? "-")} ${expiresAt.toISOString()} ${models.map((model) => model.name).join(",")} on ${upstream.endpointId}`);
     return Promise.resolve({ key: "vk-secret", hash: "vk-hash" });
   }
 
@@ -64,18 +57,19 @@ class RecordingKeys extends RunKeys {
 }
 
 const now = new Date("2026-10-19T12:00:00Z");
-const upstream: Upstream = { endpointId: "ep-1", baseUrl: "https://gateway.example.com", key: "sk-user" };
+const upstream: Upstream = { endpointId: "ep-1", baseUrl: "https://gateway.example.com", key: "sk-user", gateway: { providerType: "anthropic", aliases: false } };
+const priced = (name: string): KeyModel => ({ name, upstreamId: name, price: { free: false, patch: { input_cost_per_token: 1e-6, output_cost_per_token: 5e-6 } } });
 
-function setup(configuredModels: readonly string[] = ["model-a"]) {
+function setup() {
   const keys = new RecordingKeys([{ hash: "vk-1", name: `${RUN_KEY_PREFIX}a`, disabled: true, createdAt: now }]);
-  return { keys, budget: new BudgetService(keys, new FakeClock(now), () => configuredModels) };
+  return { keys, budget: new BudgetService(keys, new FakeClock(now)) };
 }
 
 describe("BudgetService", () => {
   it("mints a key named after its run, expiring after its TTL, and says where runners send it", async () => {
     const { keys, budget } = setup();
 
-    const minted = await budget.mint("run-1", { usd: 0.5 }, 75, ["claude-sonnet-5-5", "claude-haiku-5-5"], upstream);
+    const minted = await budget.mint("run-1", { usd: 0.5 }, 75, [priced("claude-sonnet-5-5"), priced("claude-haiku-5-5")], upstream);
 
     expect(minted).toEqual({ key: "vk-secret", hash: "vk-hash" });
     expect(keys.calls).toEqual([`create ${RUN_KEY_PREFIX}run-1 0.5 - 2026-10-19T13:15:00.000Z claude-sonnet-5-5,claude-haiku-5-5 on ep-1`]);
@@ -86,7 +80,7 @@ describe("BudgetService", () => {
   it("passes a free run's token ceiling to the gateway", async () => {
     const { keys, budget } = setup();
 
-    await budget.mint("run-2", { usd: 0.5, tokens: 2_000_000 }, 75, ["model-a"], upstream);
+    await budget.mint("run-2", { usd: 0.5, tokens: 2_000_000 }, 75, [priced("model-a")], upstream);
 
     expect(keys.calls).toEqual([`create ${RUN_KEY_PREFIX}run-2 0.5 2000000 2026-10-19T13:15:00.000Z model-a on ep-1`]);
   });
@@ -127,11 +121,6 @@ describe("BudgetService", () => {
 
     keys.init = () => Promise.reject(new Error("Invalid admin credentials"));
     await expect(budget.onModuleInit()).rejects.toThrow(/Invalid admin credentials/);
-  });
-
-  it("refuses to start when the gateway can't price a configured model", async () => {
-    await expect(setup(["model-a", "claude-sonnet-4-6"]).budget.onApplicationBootstrap()).rejects.toThrow(/no price or free mark for configured models: claude-sonnet-4-6/);
-    await expect(setup(["model-a", "model-b"]).budget.onApplicationBootstrap()).resolves.toBeUndefined();
   });
 
   it("doesn't throw when revoking a key that's already gone, nor when the gateway fails: the error is logged", async () => {

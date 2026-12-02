@@ -10,8 +10,12 @@ import {
   type AdminRunsPage,
   AdminRunsPage as AdminRunsPageSchema,
   AdminRunsQuery,
+  type CatalogReport,
+  CatalogReport as CatalogReportSchema,
   CreateEndpoint,
   CreateInvitation,
+  type EndpointModels,
+  EndpointModels as EndpointModelsSchema,
   type Endpoint,
   Endpoint as EndpointSchema,
   type Endpoints,
@@ -22,7 +26,10 @@ import {
   type Invitations,
   Invitations as InvitationsSchema,
   SetCapabilities,
+  SetEndpointDefaults,
   SetEndpointEnabled,
+  SetOfferedModels,
+  UploadPricing,
   type UserAccount,
   UserAccount as UserAccountSchema,
   type UserAccounts,
@@ -31,6 +38,7 @@ import {
 import type { Request } from "express";
 import { z } from "zod";
 import { ActivityService } from "../accounts/activity.service.ts";
+import { ModelCatalogService } from "../catalog/model-catalog.service.ts";
 import { EndpointsService } from "../endpoints/endpoints.service.ts";
 import { InvitationsService } from "../accounts/invitations.service.ts";
 import { SessionsService } from "../accounts/sessions.service.ts";
@@ -49,6 +57,7 @@ export class AdminController {
     private readonly invitations: InvitationsService,
     private readonly users: UsersService,
     private readonly endpoints: EndpointsService,
+    private readonly catalog: ModelCatalogService,
     private readonly activity: ActivityService,
   ) {}
 
@@ -147,5 +156,41 @@ export class AdminController {
   async setEndpointEnabled(@Req() request: Request, @Param("id", { schema: z.uuid() }) id: string, @Body({ schema: SetEndpointEnabled }) body: SetEndpointEnabled): Promise<Endpoint> {
     const admin = await this.sessions.admin(request.headers);
     return this.endpoints.setEnabled(id, body.enabled, admin);
+  }
+
+  @Get("endpoints/:id/models")
+  @ApiOperation({ operationId: "listEndpointModels", summary: "An endpoint's models, with their current prices" })
+  @ApiResponse({ status: 200, standardSchema: EndpointModelsSchema })
+  @ApiResponse({ status: 409, standardSchema: FieldError, description: "Unknown endpoint" })
+  async listEndpointModels(@Req() request: Request, @Param("id", { schema: z.uuid() }) id: string): Promise<EndpointModels> {
+    await this.sessions.admin(request.headers);
+    return { models: await this.catalog.listModels(id) };
+  }
+
+  @Put("endpoints/:id/pricing")
+  @ApiOperation({ operationId: "uploadEndpointPricing", summary: "Replace a generic endpoint's catalog with a pricing document; models it no longer names lose their price" })
+  @ApiResponse({ status: 200, standardSchema: CatalogReportSchema })
+  @ApiResponse({ status: 409, standardSchema: FieldError, description: "Unknown endpoint, or one whose prices come from its provider" })
+  async uploadEndpointPricing(@Req() request: Request, @Param("id", { schema: z.uuid() }) id: string, @Body({ schema: UploadPricing }) body: UploadPricing): Promise<CatalogReport> {
+    const admin = await this.sessions.admin(request.headers);
+    return this.catalog.uploadPricing(id, body.pricing, admin);
+  }
+
+  @Put("endpoints/:id/offered")
+  @ApiOperation({ operationId: "setEndpointOfferedModels", summary: "The models an endpoint's users may pick; its defaults stay among them" })
+  @ApiResponse({ status: 200, standardSchema: EndpointModelsSchema })
+  @ApiResponse({ status: 409, standardSchema: FieldError, description: "Unknown endpoint or model, or a default left out" })
+  async setEndpointOfferedModels(@Req() request: Request, @Param("id", { schema: z.uuid() }) id: string, @Body({ schema: SetOfferedModels }) body: SetOfferedModels): Promise<EndpointModels> {
+    const admin = await this.sessions.admin(request.headers);
+    return { models: await this.catalog.setOffered(id, body.modelIds, admin) };
+  }
+
+  @Put("endpoints/:id/defaults")
+  @ApiOperation({ operationId: "setEndpointDefaults", summary: "The models runs on an endpoint use when a key picks none" })
+  @ApiResponse({ status: 200, standardSchema: EndpointModelsSchema })
+  @ApiResponse({ status: 409, standardSchema: FieldError, description: "Unknown endpoint, or a model not offered or not priced" })
+  async setEndpointDefaults(@Req() request: Request, @Param("id", { schema: z.uuid() }) id: string, @Body({ schema: SetEndpointDefaults }) body: SetEndpointDefaults): Promise<EndpointModels> {
+    const admin = await this.sessions.admin(request.headers);
+    return { models: await this.catalog.setDefaults(id, body, admin) };
   }
 }

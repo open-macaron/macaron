@@ -139,6 +139,7 @@ export type GetMyLlmKeysResponses = {
         endpoints: Array<{
             id: string;
             name: string;
+            provider: 'generic' | 'openrouter';
             baseUrl: string;
             pricingNote: string | null;
         }>;
@@ -864,6 +865,7 @@ export type ListEndpointsResponses = {
         endpoints: Array<{
             id: string;
             name: string;
+            provider: 'generic' | 'openrouter';
             baseUrl: string;
             enabled: boolean;
             pricingNote: string | null;
@@ -880,6 +882,12 @@ export type ApproveEndpointData = {
         name: string;
         baseUrl: string;
         pricingNote?: string | null;
+        provider: 'generic';
+        pricing: {
+            [key: string]: {
+                [key: string]: unknown;
+            };
+        };
     };
     path?: never;
     query?: never;
@@ -903,6 +911,7 @@ export type ApproveEndpointResponses = {
     201: {
         id: string;
         name: string;
+        provider: 'generic' | 'openrouter';
         baseUrl: string;
         enabled: boolean;
         pricingNote: string | null;
@@ -941,6 +950,7 @@ export type SetEndpointEnabledResponses = {
     200: {
         id: string;
         name: string;
+        provider: 'generic' | 'openrouter';
         baseUrl: string;
         enabled: boolean;
         pricingNote: string | null;
@@ -950,6 +960,208 @@ export type SetEndpointEnabledResponses = {
 };
 
 export type SetEndpointEnabledResponse = SetEndpointEnabledResponses[keyof SetEndpointEnabledResponses];
+
+export type ListEndpointModelsData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/v1/admin/endpoints/{id}/models';
+};
+
+export type ListEndpointModelsErrors = {
+    /**
+     * Unknown endpoint
+     */
+    409: {
+        error: string;
+        field: string;
+        message: string;
+    };
+};
+
+export type ListEndpointModelsError = ListEndpointModelsErrors[keyof ListEndpointModelsErrors];
+
+export type ListEndpointModelsResponses = {
+    200: {
+        models: Array<{
+            id: string;
+            name: string;
+            upstreamId: string;
+            label: string | null;
+            readsImages: boolean;
+            offered: boolean;
+            price: {
+                free: false;
+                patch: {
+                    [key: string]: number;
+                };
+            } | {
+                free: true;
+                maxRunTokens: number;
+            } | null;
+            priced: {
+                source: 'seed' | 'upload' | 'feed';
+                at: string;
+            } | null;
+            isDefault: boolean;
+            isDefaultFast: boolean;
+        }>;
+    };
+};
+
+export type ListEndpointModelsResponse = ListEndpointModelsResponses[keyof ListEndpointModelsResponses];
+
+export type UploadEndpointPricingData = {
+    body: {
+        pricing: {
+            [key: string]: {
+                [key: string]: unknown;
+            };
+        };
+    };
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/v1/admin/endpoints/{id}/pricing';
+};
+
+export type UploadEndpointPricingErrors = {
+    /**
+     * Unknown endpoint, or one whose prices come from its provider
+     */
+    409: {
+        error: string;
+        field: string;
+        message: string;
+    };
+};
+
+export type UploadEndpointPricingError = UploadEndpointPricingErrors[keyof UploadEndpointPricingErrors];
+
+export type UploadEndpointPricingResponses = {
+    200: {
+        added: Array<string>;
+        repriced: Array<string>;
+        unpriced: Array<{
+            name: string;
+            reason: string;
+        }>;
+    };
+};
+
+export type UploadEndpointPricingResponse = UploadEndpointPricingResponses[keyof UploadEndpointPricingResponses];
+
+export type SetEndpointOfferedModelsData = {
+    body: {
+        modelIds: Array<string>;
+    };
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/v1/admin/endpoints/{id}/offered';
+};
+
+export type SetEndpointOfferedModelsErrors = {
+    /**
+     * Unknown endpoint or model, or a default left out
+     */
+    409: {
+        error: string;
+        field: string;
+        message: string;
+    };
+};
+
+export type SetEndpointOfferedModelsError = SetEndpointOfferedModelsErrors[keyof SetEndpointOfferedModelsErrors];
+
+export type SetEndpointOfferedModelsResponses = {
+    200: {
+        models: Array<{
+            id: string;
+            name: string;
+            upstreamId: string;
+            label: string | null;
+            readsImages: boolean;
+            offered: boolean;
+            price: {
+                free: false;
+                patch: {
+                    [key: string]: number;
+                };
+            } | {
+                free: true;
+                maxRunTokens: number;
+            } | null;
+            priced: {
+                source: 'seed' | 'upload' | 'feed';
+                at: string;
+            } | null;
+            isDefault: boolean;
+            isDefaultFast: boolean;
+        }>;
+    };
+};
+
+export type SetEndpointOfferedModelsResponse = SetEndpointOfferedModelsResponses[keyof SetEndpointOfferedModelsResponses];
+
+export type SetEndpointDefaultsData = {
+    body: {
+        modelId: string;
+        fastModelId: string;
+    };
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/v1/admin/endpoints/{id}/defaults';
+};
+
+export type SetEndpointDefaultsErrors = {
+    /**
+     * Unknown endpoint, or a model not offered or not priced
+     */
+    409: {
+        error: string;
+        field: string;
+        message: string;
+    };
+};
+
+export type SetEndpointDefaultsError = SetEndpointDefaultsErrors[keyof SetEndpointDefaultsErrors];
+
+export type SetEndpointDefaultsResponses = {
+    200: {
+        models: Array<{
+            id: string;
+            name: string;
+            upstreamId: string;
+            label: string | null;
+            readsImages: boolean;
+            offered: boolean;
+            price: {
+                free: false;
+                patch: {
+                    [key: string]: number;
+                };
+            } | {
+                free: true;
+                maxRunTokens: number;
+            } | null;
+            priced: {
+                source: 'seed' | 'upload' | 'feed';
+                at: string;
+            } | null;
+            isDefault: boolean;
+            isDefaultFast: boolean;
+        }>;
+    };
+};
+
+export type SetEndpointDefaultsResponse = SetEndpointDefaultsResponses[keyof SetEndpointDefaultsResponses];
 
 export type ListOrgsData = {
     body?: never;

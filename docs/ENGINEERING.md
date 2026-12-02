@@ -215,7 +215,6 @@ Signing in on a developer machine uses the same code as production: no dev-only 
    CONFIG_DIR=<repository>/packages/contracts/test/fixtures/config
    BIFROST_ADMIN_URL=http://127.0.0.1:18080
    BIFROST_PUBLIC_URL=https://localhost:18443/llm/anthropic
-   LLM_PRICING_FILE=<repository>/deploy/bifrost/pricing.json
    LLM_KEK_DIR=<home>/.config/macaron/llm-kek
    BETTER_AUTH_SECRET=<openssl rand -hex 32>
    GITHUB_LOGIN_CLIENT_ID=<the development app's client id>

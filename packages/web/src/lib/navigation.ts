@@ -10,9 +10,12 @@ import ServerIcon from "@lucide/svelte/icons/server";
 import UsersIcon from "@lucide/svelte/icons/users";
 import type { RouteId } from "$app/types";
 
+/** A page reached without parameters: what a menu can link to. */
+export type StaticRoute = Exclude<RouteId, `${string}[${string}]${string}`>;
+
 export interface NavItem {
   readonly title: string;
-  readonly route: RouteId;
+  readonly route: StaticRoute;
   readonly icon: LucideIcon;
 }
 

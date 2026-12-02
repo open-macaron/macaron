@@ -570,6 +570,9 @@ importers:
       '@open-macaron/contracts':
         specifier: workspace:*
         version: link:../contracts
+      '@open-macaron/providers':
+        specifier: workspace:*
+        version: link:../providers
       '@open-macaron/review':
         specifier: workspace:*
         version: link:../review
@@ -726,6 +729,15 @@ importers:
         specifier: 'catalog:'
         version: 4.6.7
 
+  packages/providers:
+    dependencies:
+      '@open-macaron/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      zod:
+        specifier: 'catalog:'
+        version: 4.6.7
+
   packages/review:
     dependencies:
       '@open-macaron/contracts':
@@ -771,6 +783,9 @@ importers:
       '@open-macaron/contracts':
         specifier: workspace:*
         version: link:../contracts
+      '@open-macaron/providers':
+        specifier: workspace:*
+        version: link:../providers
       '@playwright/test':
         specifier: 'catalog:'
         version: 1.65.1
