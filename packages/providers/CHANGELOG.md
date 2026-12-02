@@ -1,5 +1,12 @@
 # @open-macaron/providers
 
+## 0.1.1
+
+### Patch Changes
+
+- Updated dependencies [96837ff]
+  - @open-macaron/contracts@0.25.0
+
 ## 0.1.0
 
 ### Minor Changes

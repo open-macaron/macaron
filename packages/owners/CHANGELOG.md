@@ -1,5 +1,12 @@
 # @open-macaron/owners
 
+## 0.1.29
+
+### Patch Changes
+
+- Updated dependencies [96837ff]
+  - @open-macaron/contracts@0.25.0
+
 ## 0.1.28
 
 ### Patch Changes

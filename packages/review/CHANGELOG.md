@@ -1,5 +1,12 @@
 # @open-macaron/review
 
+## 0.5.9
+
+### Patch Changes
+
+- Updated dependencies [96837ff]
+  - @open-macaron/contracts@0.25.0
+
 ## 0.5.8
 
 ### Patch Changes
