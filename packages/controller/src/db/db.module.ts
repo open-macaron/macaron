@@ -46,10 +46,15 @@ export async function connectAndMigrate(databaseUrl: string, options: { readonly
     if (gate !== undefined) await requireBackup(client, gate, migrationsFolder, logger);
     await migrate(db, { migrationsFolder });
     logger.log("schema up to date");
-  } finally {
+  } catch (error: unknown) {
+    // Nothing will use this pool: close it rather than leave its connections to the server.
     await client.query("SELECT pg_advisory_unlock($1)", [MIGRATION_LOCK]).catch(() => undefined);
     client.release();
+    await db.$client.end().catch(() => undefined);
+    throw error;
   }
+  await client.query("SELECT pg_advisory_unlock($1)", [MIGRATION_LOCK]).catch(() => undefined);
+  client.release();
   return db;
 }
 
