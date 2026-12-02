@@ -11,6 +11,11 @@ const RawEnv = z.object({
   /** Public base URL (the Route to the edge); also the OIDC audience runners must request. */
   PUBLIC_URL: z.url({ protocol: /^https$/ }),
   DATABASE_URL: z.string().regex(/^postgres(ql)?:\/\//, "expected a postgres:// URL"),
+  /**
+   * Set in production: a release with migrations to apply starts only if the database was dumped
+   * within this many minutes (the backup job records each dump). Unset, migrations run as they come.
+   */
+  MIGRATION_BACKUP_MAX_AGE_MINUTES: z.coerce.number().int().positive().max(7 * 24 * 60).optional(),
   /** Directory holding global.yaml and orgs/: local runs and tests, used when CONFIG_URL is unset. */
   CONFIG_DIR: z.string().min(1).default("/opt/macaron/config"),
   /** open-macaron/config's snapshot on GitHub Pages (its `config.json` directory), e.g. https://open-macaron.github.io/config/v1. */

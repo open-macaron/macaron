@@ -187,6 +187,14 @@ if [[ -n "$LLM_ENDPOINT_DEFAULTS" ]]; then
   [[ "$LLM_ENDPOINT_DEFAULTS" =~ ^[[:space:]]*\[.*\][[:space:]]*$ ]] || { echo "LLM_ENDPOINT_DEFAULTS must be a JSON list" >&2; exit 1; }
   settings+=(--from-literal=LLM_ENDPOINT_DEFAULTS="$LLM_ENDPOINT_DEFAULTS")
 fi
+# Required backup before migrating: a controller release with migrations to apply starts only if
+# the database was dumped within this many minutes (docs/DEPLOYMENT.md §5). Kept unless given;
+# MIGRATION_BACKUP_MAX_AGE_MINUTES=off removes it.
+MIGRATION_BACKUP_MAX_AGE_MINUTES="${MIGRATION_BACKUP_MAX_AGE_MINUTES:-$(setting MIGRATION_BACKUP_MAX_AGE_MINUTES)}"
+if [[ -n "$MIGRATION_BACKUP_MAX_AGE_MINUTES" && "$MIGRATION_BACKUP_MAX_AGE_MINUTES" != off ]]; then
+  [[ "$MIGRATION_BACKUP_MAX_AGE_MINUTES" =~ ^[1-9][0-9]*$ ]] || { echo "MIGRATION_BACKUP_MAX_AGE_MINUTES must be a number of minutes, or off" >&2; exit 1; }
+  settings+=(--from-literal=MIGRATION_BACKUP_MAX_AGE_MINUTES="$MIGRATION_BACKUP_MAX_AGE_MINUTES")
+fi
 if [[ -n "$login_client_id" ]]; then
   # The admins: they sign in without an invitation and hold every capability. Kept unless given.
   MACARON_ADMIN_USER_IDS="${MACARON_ADMIN_USER_IDS:-$(setting MACARON_ADMIN_USER_IDS)}"
