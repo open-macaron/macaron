@@ -94,6 +94,50 @@ test("an admin approves an endpoint: validation, a private host refused, then su
   await expect(row.getByText("by @octocat")).toBeVisible();
 });
 
+test("an admin approves OpenRouter, offers some of its models through the filter, and syncs its catalog", async ({ signIn }) => {
+  const page = await signIn("octocat");
+  await page.goto("/admin/endpoints");
+  await page.getByRole("button", { name: "Approve endpoint" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("tab", { name: "OpenRouter" }).click();
+  await dialog.getByRole("button", { name: "Approve" }).click();
+  await expect(dialog.getByText("Name it, in 2 to 60 characters.")).toBeVisible();
+  await dialog.getByLabel("Name").fill("OpenRouter");
+  await dialog.getByRole("button", { name: "Approve" }).click();
+  await expect(page.getByText("OpenRouter is approved")).toBeVisible();
+  await expect(page.getByRole("row", { name: /OpenRouter/ }).getByText("https://openrouter.ai/api")).toBeVisible();
+
+  // Approved once per provider and base URL.
+  await page.getByRole("button", { name: "Approve endpoint" }).click();
+  await dialog.getByRole("tab", { name: "OpenRouter" }).click();
+  await dialog.getByLabel("Name").fill("OpenRouter again");
+  await dialog.getByRole("button", { name: "Approve" }).click();
+  await expect(dialog.getByText("This endpoint is approved already: enable it rather than adding it again.")).toBeVisible();
+  await page.keyboard.press("Escape");
+
+  await page.getByRole("link", { name: "OpenRouter" }).click();
+  await expect(page.getByText("0 of 14 offered")).toBeVisible();
+  await expect(page.getByRole("row", { name: /anthropic:claude-sonnet-5\.5/ }).getByText("Anthropic: Claude Sonnet 5.5")).toBeVisible();
+  await expect(page.getByRole("row", { name: /anthropic:claude-haiku-5\.5/ }).getByText("Unpriced")).toBeVisible();
+
+  // Rows the filter hides keep their choice.
+  await page.getByRole("checkbox", { name: "Offer anthropic:claude-sonnet-5.5" }).click();
+  await page.getByLabel("Filter models").fill("deepseek");
+  await expect(page.getByRole("row", { name: /anthropic:claude-sonnet-5\.5/ })).toBeHidden();
+  await page.getByRole("checkbox", { name: "Offer deepseek:deepseek-v4", exact: true }).click();
+  await page.getByRole("button", { name: "Save offered models" }).click();
+  await expect(page.getByText("OpenRouter offers 2 models")).toBeVisible();
+  await page.getByLabel("Filter models").fill("");
+  await page.getByLabel("Offered only").click();
+  await expect(page.getByRole("row", { name: /:/ })).toHaveCount(2);
+
+  await page.getByRole("button", { name: "Sync now" }).click();
+  await expect(page.getByText("0 models added, 0 prices changed, 4 models without a usable price")).toBeVisible();
+  await page.getByRole("button", { name: "Why some models have no price" }).click();
+  await expect(page.getByText("it charges for image, which the gateway can't bill")).toBeVisible();
+  await expect(page.getByText("2 of 14 offered")).toBeVisible();
+});
+
 test("an endpoint's page lists its models and prices; an admin uploads new prices and chooses what it offers", async ({ signIn }) => {
   const page = await signIn("octocat");
   await page.goto("/admin/endpoints");
