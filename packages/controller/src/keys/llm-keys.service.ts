@@ -1,6 +1,6 @@
 import { Inject, Injectable, Logger } from "@nestjs/common";
 import { InjectDrizzle } from "@nestjs/drizzle";
-import { type AddLlmKey, type LlmKey, type LlmKeyEvents, MAX_LLM_KEYS, type MyLlmKeys, type ProviderId, type ReplaceLlmKey, type SavedLlmKey, type SetKeyTarget, type UpdateLlmKey } from "@open-macaron/contracts";
+import { type AddLlmKey, type LlmKey, type LlmKeyEvents, MAX_LLM_KEYS, type MyLlmKeys, type KeyModelPicks, type OfferedModel, type ProviderId, type ReplaceLlmKey, type SavedLlmKey, type SetKeyTarget, type UpdateLlmKey } from "@open-macaron/contracts";
 import { and, asc, count, desc, eq, gte, inArray, lt, ne, or, sql } from "drizzle-orm";
 import type { Gateway, KeyCheck } from "@open-macaron/providers";
 import { keyDeletedMeanwhile, MonthlyCapService } from "../accounts/monthly-cap.service.ts";
@@ -26,6 +26,9 @@ export const FRESH_SESSION_MS = 10 * 60_000;
 export const SAVE_ATTEMPTS_PER_HOUR = 5;
 const HOUR_MS = 3_600_000;
 
+/** A key's model picks, as fields of `KeyModelPicks`. */
+const PICK_FIELDS: readonly (keyof KeyModelPicks)[] = ["modelId", "fastModelId", "reviewModelId"];
+
 /** At most this many organisations and repositories per user name another key than their default. */
 export const MAX_KEY_TARGETS = 200;
 
@@ -43,8 +46,8 @@ export interface ChosenKey {
 /** Checks a key with its endpoint, as the endpoint's provider does (ProviderRegistry.checkKey). */
 export type KeyChecker = (endpoint: EndpointRef, key: string) => Promise<KeyCheck>;
 export const KEY_CHECK = Symbol("KEY_CHECK");
-/** The names of the models an endpoint offers its users. */
-export type OfferedModels = (endpointId: string) => Promise<readonly string[]>;
+/** The models an endpoint offers its users (ModelCatalogService.offered). */
+export type OfferedModels = (endpointId: string) => Promise<OfferedModel[]>;
 export const OFFERED_MODELS = Symbol("OFFERED_MODELS");
 /** How the gateway reaches an endpoint of each provider (ProviderRegistry.gateway); undefined when unsupported. */
 export const GATEWAYS = Symbol("GATEWAYS");
@@ -103,7 +106,7 @@ export class LlmKeysService {
       .orderBy(llmEndpoints.createdAt);
     return {
       keys: await this.views(user.id, rows),
-      endpoints,
+      endpoints: await Promise.all(endpoints.map(async (endpoint) => ({ ...endpoint, models: await this.offeredModels(endpoint.id) }))),
       storage: this.ring !== undefined,
       maxKeys: MAX_LLM_KEYS,
       freshUntil: new Date(user.signedInAt.getTime() + FRESH_SESSION_MS).toISOString(),
@@ -142,11 +145,15 @@ export class LlmKeysService {
     });
   }
 
-  /** Checks a new secret for a saved key, then seals it in its place: its name, targets and caps stay. */
+  /**
+   * Checks a new secret for a saved key with its endpoint, then seals it in its place: its name,
+   * targets, picks and caps stay. A key is for one endpoint, as its sealing is: another endpoint
+   * is another key.
+   */
   async replace(user: SessionUser, keyId: string, input: ReplaceLlmKey): Promise<SavedLlmKey> {
     return this.oneSaveAtATime(user, async (ring) => {
       const current = await this.owned(user.id, keyId);
-      const checked = await this.check(user, input.endpointId, input.key, current.name, keyId);
+      const checked = await this.check(user, current.endpointId, input.key, current.name, keyId);
       const now = this.clock.now();
       const sealed = ring.seal(input.key, keyAad(user.id, checked.endpoint.id));
       const stored = await this.db.transaction(async (tx) => {
@@ -154,7 +161,7 @@ export class LlmKeysService {
         if (previous === undefined) throw new FieldRefused("id", "This key doesn't exist.");
         const [row] = await tx
           .update(llmKeys)
-          .set({ endpointId: checked.endpoint.id, ...sealed, last4: checked.last4, status: "valid", validatedAt: now, updatedAt: now })
+          .set({ ...sealed, last4: checked.last4, status: "valid", validatedAt: now, updatedAt: now })
           .where(eq(llmKeys.id, keyId))
           .returning();
         if (row === undefined) throw new Error("the key wasn't stored");
@@ -224,7 +231,7 @@ export class LlmKeysService {
       );
     }
     const listed = new Set(result.models);
-    return { endpoint, last4, missingModels: (await this.offeredModels(endpoint.id)).filter((model) => !listed.has(model)) };
+    return { endpoint, last4, missingModels: (await this.offeredModels(endpoint.id)).map((model) => model.name).filter((model) => !listed.has(model)) };
   }
 
   /** Renames a key, makes it the default, or changes its monthly caps. */
@@ -232,9 +239,18 @@ export class LlmKeysService {
     const now = this.clock.now();
     await this.db.transaction(async (tx) => {
       await lockKeysOf(tx, user.id);
-      const keys = await tx.select({ id: llmKeys.id, name: llmKeys.name }).from(llmKeys).where(eq(llmKeys.userId, user.id));
-      if (!keys.some((key) => key.id === keyId)) throw new FieldRefused("id", "This key doesn't exist.");
-      if (input.name !== undefined && keys.some((key) => key.id !== keyId && key.name === input.name)) throw new FieldRefused("name", "You have a key with this name already.");
+      const keys = await tx.select({ id: llmKeys.id, name: llmKeys.name, endpointId: llmKeys.endpointId }).from(llmKeys).where(eq(llmKeys.userId, user.id));
+      const key = keys.find((candidate) => candidate.id === keyId);
+      if (key === undefined) throw new FieldRefused("id", "This key doesn't exist.");
+      if (input.name !== undefined && keys.some((candidate) => candidate.id !== keyId && candidate.name === input.name)) throw new FieldRefused("name", "You have a key with this name already.");
+      if (input.picks !== undefined) {
+        // Among what its endpoint offers at a price; the database also keeps them on its endpoint.
+        const offered = new Set((await this.offeredModels(key.endpointId)).map((model) => model.id));
+        for (const field of PICK_FIELDS) {
+          const picked = input.picks[field];
+          if (picked !== null && !offered.has(picked)) throw new FieldRefused(field, "Pick one of the models this key's endpoint offers.");
+        }
+      }
       // The old default first: one default per user, enforced by a unique index.
       if (input.isDefault === true) await tx.update(llmKeys).set({ isDefault: false, updatedAt: now }).where(and(eq(llmKeys.userId, user.id), ne(llmKeys.id, keyId), eq(llmKeys.isDefault, true)));
       await tx
@@ -244,6 +260,7 @@ export class LlmKeysService {
           ...(input.isDefault === undefined ? {} : { isDefault: true }),
           ...(input.monthlyCapUsd === undefined ? {} : { monthlyCapMicros: input.monthlyCapUsd === null ? null : toMicros(input.monthlyCapUsd) }),
           ...(input.monthlyTokenCap === undefined ? {} : { monthlyTokenCap: input.monthlyTokenCap }),
+          ...(input.picks === undefined ? {} : { modelId: input.picks.modelId, fastModelId: input.picks.fastModelId, reviewModelId: input.picks.reviewModelId }),
           updatedAt: now,
         })
         .where(eq(llmKeys.id, keyId));
@@ -403,6 +420,7 @@ export class LlmKeysService {
         status: key.status,
         targets: targets.filter((target) => target.keyId === key.id).map(({ target }) => target),
         month,
+        picks: { modelId: key.modelId, fastModelId: key.fastModelId, reviewModelId: key.reviewModelId },
         validatedAt: key.validatedAt.toISOString(),
         createdAt: key.createdAt.toISOString(),
         updatedAt: key.updatedAt.toISOString(),

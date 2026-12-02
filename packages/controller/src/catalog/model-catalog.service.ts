@@ -1,6 +1,6 @@
 import { Injectable } from "@nestjs/common";
 import { InjectDrizzle } from "@nestjs/drizzle";
-import { type CatalogReport, type EndpointModel, ModelName, ModelPrice, type PricingDocument, type PriceSource, type ProviderId, type SetEndpointDefaults } from "@open-macaron/contracts";
+import { type CatalogReport, type EndpointModel, ModelName, ModelPrice, type OfferedModel, type PricingDocument, type PriceSource, type ProviderId, type SetEndpointDefaults } from "@open-macaron/contracts";
 import type { CatalogResult } from "@open-macaron/providers";
 import { and, asc, eq, inArray } from "drizzle-orm";
 import type { Actor } from "../accounts/invitations.service.ts";
@@ -208,18 +208,10 @@ export class ModelCatalogService {
     return this.listModels(endpointId);
   }
 
-  /**
-   * The models offered and priced on enabled endpoints, by name, and those free on all of them:
-   * what users may pick until picks are per key.
-   */
-  async offeredNames(): Promise<{ readonly models: string[]; readonly free: string[] }> {
-    const rows = await this.db
-      .select({ name: llmEndpointModels.name, free: llmModelPrices.free })
-      .from(llmEndpointModels)
-      .innerJoin(llmEndpoints, eq(llmEndpoints.id, llmEndpointModels.endpointId))
-      .innerJoin(llmModelPrices, eq(llmModelPrices.id, llmEndpointModels.priceId))
-      .where(and(eq(llmEndpoints.enabled, true), eq(llmEndpointModels.offered, true)));
-    const names = [...new Set(rows.map((row) => row.name))].sort();
-    return { models: names, free: names.filter((name) => rows.filter((row) => row.name === name).every((row) => row.free)) };
+  /** What an endpoint offers its users: offered, priced models, by name, its defaults flagged. */
+  async offered(endpointId: string): Promise<OfferedModel[]> {
+    return (await this.listModels(endpointId)).flatMap((model) =>
+      model.offered && model.price !== null ? [{ id: model.id, name: model.name, label: model.label, readsImages: model.readsImages, isDefault: model.isDefault, isDefaultFast: model.isDefaultFast, free: model.price.free }] : [],
+    );
   }
 }

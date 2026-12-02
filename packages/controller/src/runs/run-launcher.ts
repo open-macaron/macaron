@@ -18,9 +18,8 @@ import { keyDeletedMeanwhile, MonthlyCapService, monthStart } from "../accounts/
 import { UsersService } from "../accounts/users.service.ts";
 import { type ChosenKey, LlmKeysService } from "../keys/llm-keys.service.ts";
 import { violates } from "../db/constraint.ts";
-import { type ModelNames, ModelPreferencesService } from "../keys/model-preferences.service.ts";
 import { BudgetService, type RunKeyRef } from "../budget/budget.service.ts";
-import { keyRunModels, RunModelResolver, runModelRows } from "../catalog/run-model-resolver.ts";
+import { keyRunModels, type ModelNames, modelNames, RunModelResolver, runModelRows } from "../catalog/run-model-resolver.ts";
 import type { Route } from "../routing/routes.ts";
 import { decideSettlement, SETTLE_RECHECK_MS } from "../budget/settlement.ts";
 import { Clock } from "../common/clock.ts";
@@ -78,7 +77,7 @@ function keyOf(run: RunRecord): RunKeyRef | undefined {
 }
 
 /**
- * A full review's rule sessions run on the payer's review model, named in the context (and allowed
+ * A full review's rule sessions run on the key's review model, named in the context (and allowed
  * by the key, `keyRunModels`) when it isn't the run's.
  */
 export function withRuleModel(context: RunContext, mode: Mode, models: ModelNames): RunContext {
@@ -109,7 +108,6 @@ export class RunLauncher {
     private readonly clock: Clock,
     private readonly users: UsersService,
     private readonly keys: LlmKeysService,
-    private readonly preferences: ModelPreferencesService,
     private readonly caps: MonthlyCapService,
     private readonly forks: ForkRegistry,
     private readonly models: RunModelResolver,
@@ -122,15 +120,12 @@ export class RunLauncher {
     const settings = this.settings;
     const { config, thread, route } = request;
     const mode = route.mode;
-    // The payer's picks come first: one no longer offered refuses the run.
-    const chosen = await this.preferences.resolve(payer.userId, mode, config, settings);
-    if ("refusal" in chosen) return { kind: "refused", reason: chosen.refusal };
-    const names = chosen.models;
-    const context = withRuleModel(request.context, mode, names);
-    // The key's endpoint must offer them at a price: those prices are the run's.
-    const priced = await this.models.forNames(llmKey.endpointId, { model: names.model, fast: names.fastModel, review: context.review?.model }, settings);
+    // The key's picks, else its endpoint's defaults, each offered at a price: those prices are the run's.
+    const priced = await this.models.forKey(llmKey, mode, settings);
     if ("refusal" in priced) return { kind: "refused", reason: priced.refusal };
     const { models } = priced;
+    const names = modelNames(models);
+    const context = withRuleModel(request.context, mode, names);
     const allowed = keyRunModels(models);
     const limitUsd = runLimitUsd(config, mode, context);
     const limitTokens = runLimitTokens(

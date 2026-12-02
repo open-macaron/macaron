@@ -1,5 +1,5 @@
 import type { StartedPostgreSqlContainer } from "@testcontainers/postgresql";
-import { Capability, DEFAULT_MONTHLY_TOKEN_CAP, MAX_LLM_KEYS, type ProviderId, Ticket } from "@open-macaron/contracts";
+import { Capability, DEFAULT_MONTHLY_TOKEN_CAP, MAX_LLM_KEYS, type OfferedModel, type ProviderId, Ticket } from "@open-macaron/contracts";
 import type { Gateway, KeyCheck } from "@open-macaron/providers";
 import { desc, eq, sql } from "drizzle-orm";
 import { Logger } from "@nestjs/common";
@@ -31,7 +31,10 @@ const probe = (_endpoint: EndpointRef, key: string): Promise<KeyCheck> => {
 };
 const resolve = (host: string): Promise<readonly string[]> => Promise.resolve(host === "llm.internal.example" ? ["10.0.0.7"] : ["93.184.215.14"]);
 /** What every endpoint offers here: one model its list lacks. */
-const models = (): Promise<readonly string[]> => Promise.resolve(["claude-sonnet-5-5", "claude-opus-5-5"]);
+const offeredModel = (id: string, name: string): OfferedModel => ({ id, name, label: null, readsImages: true, isDefault: false, isDefaultFast: false, free: false });
+const SONNET_ID = "00000000-0000-4000-8000-00000000000a";
+const OPUS_ID = "00000000-0000-4000-8000-00000000000b";
+const models = (): Promise<OfferedModel[]> => Promise.resolve([offeredModel(SONNET_ID, "claude-sonnet-5-5"), offeredModel(OPUS_ID, "claude-opus-5-5")]);
 const gateways = (provider: ProviderId): Gateway | undefined => (provider === "generic" ? { providerType: "anthropic", aliases: false } : undefined);
 
 let container: StartedPostgreSqlContainer;
@@ -177,12 +180,12 @@ describe("LlmKeysService", () => {
 
   it("replaces a key's secret, keeping its name and default, saying which one it replaced", async () => {
     const work = await idOf("user-a", "Work");
-    const saved = await keys().replace(signedIn("user-a"), work, { endpointId, key: OTHER });
+    const saved = await keys().replace(signedIn("user-a"), work, { key: OTHER });
     expect(saved.key).toMatchObject({ id: work, name: "Work", isDefault: true, last4: "5678" });
     const [latest] = (await keys().events("user-a", 1, undefined)).events;
     expect(latest).toMatchObject({ kind: "replaced", keyName: "Work", last4: "5678", detail: "replaces the key ending in 1234", endpointName: "Anthropic API" });
     // Another user's key is unknown here.
-    expect(await rejection(keys().replace(signedIn("user-b"), work, { endpointId, key: OTHER }))).toMatchObject({ field: "id" });
+    expect(await rejection(keys().replace(signedIn("user-b"), work, { key: OTHER }))).toMatchObject({ field: "id" });
   });
 
   it("allows 5 attempts per hour, whatever their outcome", async () => {
@@ -399,7 +402,7 @@ describe("LlmKeysService's limits", () => {
   it("records the key a refused replacement was for", async () => {
     const [first] = await db.select({ id: llmKeys.id }).from(llmKeys).where(eq(llmKeys.userId, "user-c"));
     if (first === undefined) throw new Error("no key");
-    await rejection(keys().replace(signedIn("user-c"), first.id, { endpointId, key: "sk-ant-wrong-000000000000ffff" }));
+    await rejection(keys().replace(signedIn("user-c"), first.id, { key: "sk-ant-wrong-000000000000ffff" }));
     const [latest] = await db.select().from(llmKeyEvents).where(eq(llmKeyEvents.userId, "user-c")).orderBy(desc(llmKeyEvents.at));
     expect(latest).toMatchObject({ kind: "rejected", keyId: first.id, last4: "ffff" });
   });
