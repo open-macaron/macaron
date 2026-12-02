@@ -1,5 +1,13 @@
 # @open-macaron/agent-cli
 
+## 0.5.11
+
+### Patch Changes
+
+- Updated dependencies [96837ff]
+  - @open-macaron/contracts@0.25.0
+  - @open-macaron/review@0.5.9
+
 ## 0.5.10
 
 ### Patch Changes

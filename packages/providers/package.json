@@ -1,6 +1,6 @@
 {
   "name": "@open-macaron/providers",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "description": "How macaron talks to each kind of LLM endpoint: key checks, model catalogs and prices",
   "license": "Apache-2.0",

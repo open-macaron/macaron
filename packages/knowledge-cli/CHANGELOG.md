@@ -1,5 +1,13 @@
 # @open-macaron/knowledge-cli
 
+## 0.1.29
+
+### Patch Changes
+
+- Updated dependencies [96837ff]
+  - @open-macaron/contracts@0.25.0
+  - @open-macaron/owners@0.1.29
+
 ## 0.1.28
 
 ### Patch Changes
