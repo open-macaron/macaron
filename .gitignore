@@ -20,4 +20,5 @@ dist-npm/
 .svelte-kit/
 packages/web/build/
 packages/web/test-results/
+packages/web/screenshots/
 packages/web/playwright-report/

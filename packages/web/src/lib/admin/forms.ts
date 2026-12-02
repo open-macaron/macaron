@@ -6,7 +6,7 @@ import { z } from "zod";
 
 // Records are the controller's API types, from its generated client. Type-only: erased from the
 // browser bundle, so nothing of the server-only client reaches it.
-import type { GetMeResponse, GetModelStatsResponse, GetMyUsageResponse, ListEndpointsResponse, ListInvitationsResponse, ListRefusalsResponse, ListRunsData, ListRunsResponse, ListUsersResponse } from "#lib/server/controller/generated/types.gen.js";
+import type { GetMeResponse, GetModelStatsResponse, GetMyUsageResponse, ListEndpointModelsResponse, ListEndpointsResponse, ListInvitationsResponse, ListRefusalsResponse, ListRunsData, ListRunsResponse, ListUsersResponse } from "#lib/server/controller/generated/types.gen.js";
 
 export type Invitation = ListInvitationsResponse["invitations"][number];
 export type InvitationStatus = Invitation["status"];
@@ -93,6 +93,7 @@ export function activityFiltersOf(params: Pick<URLSearchParams, "get">): Activit
   return { user: valid(ActivityFilter.user, "user"), repo: valid(ActivityFilter.repo, "repo"), status: valid(ActivityFilter.status, "status"), mode: valid(ActivityFilter.mode, "mode") };
 }
 export type Endpoint = ListEndpointsResponse["endpoints"][number];
+export type EndpointModel = ListEndpointModelsResponse["models"][number];
 
 /** GitHub's own rule: 1–39 characters, alphanumerics and single inner hyphens. */
 const GitHubLogin = z
@@ -113,6 +114,12 @@ export const CapabilitiesInput = z.object({ userId: z.string().regex(/^[A-Za-z0-
 
 export const InvitationId = z.object({ id: z.uuid() });
 
+/**
+ * The endpoint's models and prices, as Bifrost's price list (`pricing.json`): read and checked on
+ * the server, then by the controller.
+ */
+const PricingFile = z.file("Choose the endpoint's pricing.json.").max(1_000_000, "Keep the file under 1 MB.");
+
 export const EndpointInput = z.object({
   name: z.string().trim().min(2, "Name it, in 2 to 60 characters.").max(60, "Name it, in 2 to 60 characters."),
   // The controller normalises the URL and checks its host resolves to public addresses.
@@ -128,6 +135,21 @@ export const EndpointInput = z.object({
     .max(280, "Keep the note under 280 characters.")
     .optional()
     .transform((note) => (note === undefined || note === "" ? null : note)),
+  pricing: PricingFile,
 });
 
 export const EndpointEnabled = z.object({ id: z.uuid(), enabled: z.boolean() });
+
+/** A new pricing document for a generic endpoint. */
+export const UploadPricingInput = z.object({ endpointId: z.uuid(), pricing: PricingFile });
+
+/** Unchecked boxes send nothing: an absent list offers no model. */
+export const OfferedInput = z.object({
+  endpointId: z.uuid(),
+  modelIds: z
+    .array(z.uuid())
+    .optional()
+    .transform((ids) => [...new Set(ids ?? [])]),
+});
+
+export const DefaultsInput = z.object({ endpointId: z.uuid(), modelId: z.uuid("Choose the default model."), fastModelId: z.uuid("Choose the fast model.") });

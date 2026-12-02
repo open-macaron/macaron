@@ -8,6 +8,8 @@ import { PORTS as ports } from "./e2e/ports.ts";
 
 export default defineConfig({
   testDir: "e2e",
+  // Screenshots for reviews have their own config (playwright.screenshots.config.ts).
+  testIgnore: "screenshots/**",
   fullyParallel: false,
   workers: 1,
   forbidOnly: true,

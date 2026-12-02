@@ -85,6 +85,7 @@ export const zGetMyLlmKeysResponse = z.object({
     endpoints: z.array(z.object({
         id: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
         name: z.string(),
+        provider: z.enum(['generic', 'openrouter']),
         baseUrl: z.url(),
         pricingNote: z.string().nullable()
     })),
@@ -534,6 +535,7 @@ export const zListEndpointsResponse = z.object({
     endpoints: z.array(z.object({
         id: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
         name: z.string(),
+        provider: z.enum(['generic', 'openrouter']),
         baseUrl: z.url(),
         enabled: z.boolean(),
         pricingNote: z.string().nullable(),
@@ -545,12 +547,15 @@ export const zListEndpointsResponse = z.object({
 export const zApproveEndpointBody = z.object({
     name: z.string().min(2).max(60),
     baseUrl: z.url(),
-    pricingNote: z.string().max(280).nullish()
+    pricingNote: z.string().max(280).nullish(),
+    provider: z.enum(['generic']),
+    pricing: z.record(z.string(), z.record(z.string(), z.unknown()))
 });
 
 export const zApproveEndpointResponse = z.object({
     id: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
     name: z.string(),
+    provider: z.enum(['generic', 'openrouter']),
     baseUrl: z.url(),
     enabled: z.boolean(),
     pricingNote: z.string().nullable(),
@@ -569,11 +574,143 @@ export const zSetEndpointEnabledPath = z.object({
 export const zSetEndpointEnabledResponse = z.object({
     id: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
     name: z.string(),
+    provider: z.enum(['generic', 'openrouter']),
     baseUrl: z.url(),
     enabled: z.boolean(),
     pricingNote: z.string().nullable(),
     createdBy: z.string().regex(/^(?!-)[A-Za-z0-9-]{1,39}(?<!-)(\[bot\])?$/).nullable(),
     createdAt: z.iso.datetime().regex(/^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z|([+-](?:[01]\d|2[0-3]):[0-5]\d)))$/)
+});
+
+export const zListEndpointModelsPath = z.object({
+    id: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/)
+});
+
+export const zListEndpointModelsResponse = z.object({
+    models: z.array(z.object({
+        id: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
+        name: z.string().min(1).max(200).regex(/^[A-Za-z0-9][A-Za-z0-9._:\/[\]~-]*$/),
+        upstreamId: z.string().min(1).max(200),
+        label: z.string().nullable(),
+        readsImages: z.boolean(),
+        offered: z.boolean(),
+        price: z.union([
+            z.object({
+                free: z.literal(false),
+                patch: z.record(z.string(), z.number().gte(0))
+            }),
+            z.object({
+                free: z.literal(true),
+                maxRunTokens: z.int().gt(0).lte(1000000000)
+            })
+        ]).nullable(),
+        priced: z.object({
+            source: z.enum([
+                'seed',
+                'upload',
+                'feed'
+            ]),
+            at: z.iso.datetime().regex(/^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z|([+-](?:[01]\d|2[0-3]):[0-5]\d)))$/)
+        }).nullable(),
+        isDefault: z.boolean(),
+        isDefaultFast: z.boolean()
+    }))
+});
+
+export const zUploadEndpointPricingBody = z.object({
+    pricing: z.record(z.string(), z.record(z.string(), z.unknown()))
+});
+
+export const zUploadEndpointPricingPath = z.object({
+    id: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/)
+});
+
+export const zUploadEndpointPricingResponse = z.object({
+    added: z.array(z.string()),
+    repriced: z.array(z.string()),
+    unpriced: z.array(z.object({
+        name: z.string(),
+        reason: z.string()
+    }))
+});
+
+export const zSetEndpointOfferedModelsBody = z.object({
+    modelIds: z.array(z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/)).max(500)
+});
+
+export const zSetEndpointOfferedModelsPath = z.object({
+    id: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/)
+});
+
+export const zSetEndpointOfferedModelsResponse = z.object({
+    models: z.array(z.object({
+        id: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
+        name: z.string().min(1).max(200).regex(/^[A-Za-z0-9][A-Za-z0-9._:\/[\]~-]*$/),
+        upstreamId: z.string().min(1).max(200),
+        label: z.string().nullable(),
+        readsImages: z.boolean(),
+        offered: z.boolean(),
+        price: z.union([
+            z.object({
+                free: z.literal(false),
+                patch: z.record(z.string(), z.number().gte(0))
+            }),
+            z.object({
+                free: z.literal(true),
+                maxRunTokens: z.int().gt(0).lte(1000000000)
+            })
+        ]).nullable(),
+        priced: z.object({
+            source: z.enum([
+                'seed',
+                'upload',
+                'feed'
+            ]),
+            at: z.iso.datetime().regex(/^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z|([+-](?:[01]\d|2[0-3]):[0-5]\d)))$/)
+        }).nullable(),
+        isDefault: z.boolean(),
+        isDefaultFast: z.boolean()
+    }))
+});
+
+export const zSetEndpointDefaultsBody = z.object({
+    modelId: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
+    fastModelId: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/)
+});
+
+export const zSetEndpointDefaultsPath = z.object({
+    id: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/)
+});
+
+export const zSetEndpointDefaultsResponse = z.object({
+    models: z.array(z.object({
+        id: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
+        name: z.string().min(1).max(200).regex(/^[A-Za-z0-9][A-Za-z0-9._:\/[\]~-]*$/),
+        upstreamId: z.string().min(1).max(200),
+        label: z.string().nullable(),
+        readsImages: z.boolean(),
+        offered: z.boolean(),
+        price: z.union([
+            z.object({
+                free: z.literal(false),
+                patch: z.record(z.string(), z.number().gte(0))
+            }),
+            z.object({
+                free: z.literal(true),
+                maxRunTokens: z.int().gt(0).lte(1000000000)
+            })
+        ]).nullable(),
+        priced: z.object({
+            source: z.enum([
+                'seed',
+                'upload',
+                'feed'
+            ]),
+            at: z.iso.datetime().regex(/^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z|([+-](?:[01]\d|2[0-3]):[0-5]\d)))$/)
+        }).nullable(),
+        isDefault: z.boolean(),
+        isDefaultFast: z.boolean()
+    }))
 });
 
 export const zListOrgsQuery = z.object({

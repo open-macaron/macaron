@@ -26,17 +26,18 @@
   <Dialog.Content class="sm:max-w-xl">
     <form
       class="grid gap-6"
+      enctype="multipart/form-data"
       {...approveEndpoint.preflight(EndpointInput).enhance(async (form) => {
         if (!(await form.submit())) return;
         const result = approveEndpoint.result;
         form.element.reset();
         open = false;
-        if (result !== undefined) toast.success(`${result.name} is approved`, { description: `Users can now save a key for ${result.baseUrl}.` });
+        if (result !== undefined) toast.success(`${result.name} is approved`, { description: "Choose its default models on its page: runs use them when a key picks none." });
       })}
     >
       <Dialog.Header>
         <Dialog.Title>Approve an endpoint</Dialog.Title>
-        <Dialog.Description>An API speaking Anthropic's Messages API. Users' keys are only ever sent to its base URL, which can't be changed afterwards.</Dialog.Description>
+        <Dialog.Description>An API speaking Anthropic's Messages API, with the models it offers and their prices. Users' keys are only ever sent to its base URL, which can't be changed afterwards.</Dialog.Description>
       </Dialog.Header>
       <Field.Group>
         <Field.Field>
@@ -55,6 +56,15 @@
           <Textarea id="endpoint-pricing-note" rows={3} placeholder="Billed by the company at a negotiated rate: costs shown are list-price estimates." {...fields.pricingNote.as("text")} />
           <Field.Description>Shown to users next to their estimated costs.</Field.Description>
           <Field.Error errors={fields.pricingNote.issues()} />
+        </Field.Field>
+        <Field.Field>
+          <Field.Label for="endpoint-pricing">Models and prices</Field.Label>
+          {@const pricing = fields.pricing.as("file")}
+          <Input id="endpoint-pricing" type="file" accept=".json,application/json" name={pricing.name} aria-invalid={pricing["aria-invalid"]} />
+          <Field.Description>
+            A <code>pricing.json</code> in Bifrost's price-list format: prices per token for each model, or <code>"free": true</code> with <code>"max_run_tokens"</code>. A model without a usable price stays unoffered.
+          </Field.Description>
+          <Field.Error errors={fields.pricing.issues()} />
         </Field.Field>
       </Field.Group>
       <Dialog.Footer>

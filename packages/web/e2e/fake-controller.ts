@@ -5,7 +5,9 @@
  */
 import { randomUUID } from "node:crypto";
 import { createServer, type IncomingMessage } from "node:http";
-import { DEFAULT_MONTHLY_TOKEN_CAP } from "@open-macaron/contracts";
+import { readFileSync } from "node:fs";
+import { DEFAULT_MONTHLY_TOKEN_CAP, PricingDocument } from "@open-macaron/contracts";
+import { generic } from "@open-macaron/providers";
 import type { z } from "zod";
 import {
   zApproveEndpointBody,
@@ -20,7 +22,14 @@ import {
   zGetMyModelsResponse,
   zGetMyUsageResponse,
   zGetModelStatsResponse,
+  zListEndpointModelsResponse,
   zListEndpointsResponse,
+  zSetEndpointDefaultsBody,
+  zSetEndpointDefaultsResponse,
+  zSetEndpointOfferedModelsBody,
+  zSetEndpointOfferedModelsResponse,
+  zUploadEndpointPricingBody,
+  zUploadEndpointPricingResponse,
   zListInvitationsResponse,
   zListOrgsResponse,
   zListRefusalsResponse,
@@ -45,6 +54,7 @@ import { FREE, PRICED } from "./pricing.ts";
 type User = z.infer<typeof zListUsersResponse>["users"][number];
 type Invitation = z.infer<typeof zListInvitationsResponse>["invitations"][number];
 type Endpoint = z.infer<typeof zListEndpointsResponse>["endpoints"][number];
+type EndpointModel = z.infer<typeof zListEndpointModelsResponse>["models"][number];
 type LlmKey = z.infer<typeof zGetMyLlmKeysResponse>["keys"][number];
 /** A key as the fake keeps it: what it pays for and its month are worked out when it is shown. */
 type StoredKey = Omit<LlmKey, "targets" | "month"> & { monthlyCapUsd: number | null; monthlyTokenCap: number | null };
@@ -54,6 +64,11 @@ type AdminRun = z.infer<typeof zListRunsResponse>["runs"][number];
 type Refusal = z.infer<typeof zListRefusalsResponse>["refusals"][number];
 type Preference = z.infer<typeof zSetMyModelsBody>["preference"];
 
+
+/** The pinned price list, as the default endpoint's seed. */
+const PINNED = PricingDocument.parse(JSON.parse(readFileSync(new URL("../../../deploy/bifrost/pricing.json", import.meta.url), "utf8")));
+/** The price fields the admin page shows; the real catalog keeps every field Bifrost bills by. */
+const SHOWN = new Set(["input_cost_per_token", "output_cost_per_token", "cache_read_input_token_cost", "cache_creation_input_token_cost"]);
 
 export const SESSION_COOKIE = "__Secure-macaron.session_token";
 const DAY = 86_400_000;
@@ -70,6 +85,8 @@ interface State {
   users: User[];
   invitations: Invitation[];
   endpoints: Endpoint[];
+  /** By endpoint id: its catalog, as the controller stores it (parsed by the real generic provider). */
+  catalogs: Map<string, EndpointModel[]>;
   /** By user id, in the order they were added. */
   keys: Map<string, StoredKey[]>;
   /** By user id: organisation or repository → key id. */
@@ -101,8 +118,11 @@ function fresh(): State {
     { id: randomUUID(), githubId: 7, githubLogin: "hubot", capabilities: ["triage", "plan"], invitedBy: "octocat", createdAt: at(-1), expiresAt: at(6), status: "pending" },
   ];
   const endpoints: Endpoint[] = [
-    { id: randomUUID(), name: "Anthropic API", baseUrl: "https://api.anthropic.com", enabled: true, pricingNote: null, createdBy: null, createdAt: at(-40) },
+    { id: randomUUID(), name: "Anthropic API", provider: "generic", baseUrl: "https://api.anthropic.com", enabled: true, pricingNote: null, createdBy: null, createdAt: at(-40) },
   ];
+  // The default endpoint was seeded with the pinned list, as the catalogs' migration does.
+  const catalogs = new Map<string, EndpointModel[]>();
+  for (const endpoint of endpoints) catalogs.set(endpoint.id, defaults(catalogOf(PINNED, [], at(-40), "seed")));
   const modes = ["review", "plan", "implement", "triage", "verify"];
   const runs: Run[] = Array.from({ length: 31 }, (_, i) => ({
     id: randomUUID(),
@@ -150,7 +170,7 @@ function fresh(): State {
     const endpoint = { id: anthropic.id, name: anthropic.name, baseUrl: anthropic.baseUrl, pricingNote: anthropic.pricingNote, enabled: true };
     keys.set("usrDefunkt", [{ id: randomUUID(), name: "Personal", isDefault: true, endpoint, last4: "4321", status: "valid", validatedAt: at(-1), createdAt: at(-20), updatedAt: at(-1), monthlyCapUsd: null, monthlyTokenCap: DEFAULT_MONTHLY_TOKEN_CAP }]);
   }
-  return { users, invitations, endpoints, keys, targets: new Map(), preferences: new Map(), keyEvents: new Map(), runs, adminRuns, refusals, onboarded: new Map(users.map((user) => [user.id, user.createdAt])), orgsBroken: false, renewals: 0 };
+  return { users, invitations, endpoints, catalogs, keys, targets: new Map(), preferences: new Map(), keyEvents: new Map(), runs, adminRuns, refusals, onboarded: new Map(users.map((user) => [user.id, user.createdAt])), orgsBroken: false, renewals: 0 };
 }
 
 let state = fresh();
@@ -314,8 +334,9 @@ async function route(request: IncomingMessage): Promise<Reply> {
     // As the controller does for a host resolving to a private address.
     if (new URL(body.baseUrl).hostname.endsWith(".internal")) return reply(409, undefined, { error: "field_refused", field: "baseUrl", message: "This host resolves to a private or reserved address." });
     if (state.endpoints.some((endpoint) => endpoint.baseUrl === body.baseUrl)) return reply(409, undefined, { error: "field_refused", field: "baseUrl", message: "This base URL is already an endpoint." });
-    const endpoint: Endpoint = { id: randomUUID(), name: body.name, baseUrl: body.baseUrl, enabled: true, pricingNote: body.pricingNote ?? null, createdBy: user.githubLogin, createdAt: new Date().toISOString() };
+    const endpoint: Endpoint = { id: randomUUID(), name: body.name, provider: body.provider, baseUrl: body.baseUrl, enabled: true, pricingNote: body.pricingNote ?? null, createdBy: user.githubLogin, createdAt: new Date().toISOString() };
     state.endpoints = [...state.endpoints, endpoint];
+    state.catalogs.set(endpoint.id, catalogOf(body.pricing, [], new Date().toISOString(), "upload"));
     return reply(201, zApproveEndpointResponse, endpoint);
   }
   const enabled = /^\/v1\/admin\/endpoints\/([^/]+)\/enabled$/.exec(url.pathname);
@@ -326,6 +347,8 @@ async function route(request: IncomingMessage): Promise<Reply> {
     if (updated === undefined) return reply(409, undefined, { error: "field_refused", field: "id", message: "This endpoint no longer exists." });
     return reply(200, zSetEndpointEnabledResponse, updated);
   }
+  const catalogRoute = /^\/v1\/admin\/endpoints\/([^/]+)\/(models|pricing|offered|defaults)$/.exec(url.pathname);
+  if (catalogRoute !== null) return catalogReply(catalogRoute[1] ?? "", catalogRoute[2] ?? "", method, request);
   if (url.pathname === "/v1/admin/users") return reply(200, zListUsersResponse, { users: state.users });
   const capabilities = /^\/v1\/admin\/users\/([^/]+)\/capabilities$/.exec(url.pathname);
   if (capabilities !== null && method === "PUT") {
@@ -345,6 +368,67 @@ function paged<T extends { readonly id: string }>(rows: readonly T[], url: URL):
   const start = before === null ? 0 : rows.findIndex((row) => row.id === before) + 1;
   const page = rows.slice(start, start + limit);
   return { page, nextCursor: start + limit < rows.length ? (page.at(-1)?.id ?? null) : null };
+}
+
+/** A pricing document as the controller stores it: models it can't price are kept, unpriced and not offered. */
+function catalogOf(document: z.infer<typeof zUploadEndpointPricingBody>["pricing"], before: readonly EndpointModel[], at: string, source: "seed" | "upload"): EndpointModel[] {
+  if (generic.catalog.kind !== "upload") throw new Error("generic endpoints are priced by upload");
+  const parsed = generic.catalog.parse(PricingDocument.parse(document)).models;
+  const listed = parsed.map((model): EndpointModel => {
+    const previous = before.find((candidate) => candidate.name === model.name);
+    const price: EndpointModel["price"] = "unpriced" in model.price ? null : model.price.free ? model.price : { free: false, patch: Object.fromEntries(Object.entries(model.price.patch).filter(([field]) => SHOWN.has(field))) };
+    return {
+      id: previous?.id ?? randomUUID(),
+      name: model.name,
+      upstreamId: model.upstreamId,
+      label: null,
+      readsImages: model.readsImages,
+      offered: price !== null && (previous === undefined || (previous.offered && previous.price !== null)),
+      price,
+      priced: price === null ? null : { source, at },
+      isDefault: previous?.isDefault ?? false,
+      isDefaultFast: previous?.isDefaultFast ?? false,
+    };
+  });
+  const dropped = before.filter((model) => !parsed.some((candidate) => candidate.name === model.name)).map((model) => ({ ...model, offered: false, price: null, priced: null }));
+  return [...listed, ...dropped].sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/** The configuration's models as defaults, as the catalogs' migration sets them. */
+function defaults(models: EndpointModel[]): EndpointModel[] {
+  return models.map((model) => ({ ...model, isDefault: model.name === "claude-sonnet-5-5", isDefaultFast: model.name === "claude-haiku-5-5" }));
+}
+
+async function catalogReply(id: string, part: string, method: string, request: IncomingMessage): Promise<Reply> {
+  const models = state.catalogs.get(id);
+  if (models === undefined) return reply(409, undefined, { error: "field_refused", field: "id", message: "This endpoint doesn't exist." });
+  if (part === "models" && method === "GET") return reply(200, zListEndpointModelsResponse, { models });
+  if (part === "pricing" && method === "PUT") {
+    const updated = catalogOf(zUploadEndpointPricingBody.parse(await readJson(request)).pricing, models, new Date().toISOString(), "upload");
+    state.catalogs.set(id, updated);
+    const report = {
+      added: updated.filter((model) => !models.some((candidate) => candidate.id === model.id)).map((model) => model.name),
+      repriced: updated.filter((model) => model.price !== null && JSON.stringify(models.find((candidate) => candidate.id === model.id)?.price ?? model.price) !== JSON.stringify(model.price)).map((model) => model.name),
+      unpriced: updated.filter((model) => model.price === null).map((model) => ({ name: model.name, reason: "no usable price" })),
+    };
+    return reply(200, zUploadEndpointPricingResponse, report);
+  }
+  if (part === "offered" && method === "PUT") {
+    const { modelIds } = zSetEndpointOfferedModelsBody.parse(await readJson(request));
+    if (models.some((model) => (model.isDefault || model.isDefaultFast) && !modelIds.includes(model.id))) {
+      return reply(409, undefined, { error: "field_refused", field: "modelIds", message: "The default models must stay offered: choose other defaults first." });
+    }
+    const updated = models.map((model) => ({ ...model, offered: modelIds.includes(model.id) }));
+    state.catalogs.set(id, updated);
+    return reply(200, zSetEndpointOfferedModelsResponse, { models: updated });
+  }
+  if (part === "defaults" && method === "PUT") {
+    const body = zSetEndpointDefaultsBody.parse(await readJson(request));
+    const updated = models.map((model) => ({ ...model, isDefault: model.id === body.modelId, isDefaultFast: model.id === body.fastModelId }));
+    state.catalogs.set(id, updated);
+    return reply(200, zSetEndpointDefaultsResponse, { models: updated });
+  }
+  return reply(404, undefined, { error: "not_found" });
 }
 
 /** In these tests octocat signed in a moment ago; defunkt's sign-in is too old to change a key. */
@@ -389,7 +473,7 @@ async function llmKeyRoute(url: URL, method: string, user: User, request: Incomi
   }
   const enabled = state.endpoints.filter((endpoint) => endpoint.enabled);
   if (url.pathname === "/v1/me/llm-keys" && method === "GET") {
-    const choices = enabled.map(({ id, name, baseUrl, pricingNote }) => ({ id, name, baseUrl, pricingNote }));
+    const choices = enabled.map(({ id, name, provider, baseUrl, pricingNote }) => ({ id, name, provider, baseUrl, pricingNote }));
     const sorted = keys.toSorted((a, b) => Number(b.isDefault) - Number(a.isDefault) || a.name.localeCompare(b.name));
     return reply(200, zGetMyLlmKeysResponse, { keys: sorted.map((key) => shown(user, key)), endpoints: choices, storage: true, maxKeys: 10, freshUntil: freshUntil(user) });
   }

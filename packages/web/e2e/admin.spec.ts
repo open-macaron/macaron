@@ -1,5 +1,8 @@
 import { expect, test } from "./fixtures.ts";
 
+/** A pricing document as an administrator uploads it. */
+const PRICING_FILE = { name: "pricing.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify({ "claude-sonnet-5-5": { input_cost_per_token: 3e-6, output_cost_per_token: 1.5e-5, supports_vision: true } })) };
+
 test("an admin invites someone: validation, a refusal from the controller, then success", async ({ signIn }) => {
   const page = await signIn("octocat");
   await page.goto("/admin/invitations");
@@ -65,14 +68,22 @@ test("an admin approves an endpoint: validation, a private host refused, then su
   await dialog.getByRole("button", { name: "Approve" }).click();
   await expect(dialog.getByText("Name it, in 2 to 60 characters.")).toBeVisible();
   await expect(dialog.getByText("Enter an https:// URL, like https://api.anthropic.com.")).toBeVisible();
+  await expect(dialog.getByText("Choose the endpoint's pricing.json.")).toBeVisible();
 
   await dialog.getByLabel("Name").fill("Company gateway");
+  await dialog.getByLabel("Base URL").fill("https://gateway.example.com");
+  await dialog.getByLabel("Models and prices").setInputFiles({ name: "pricing.json", mimeType: "application/json", buffer: Buffer.from("not json") });
+  await dialog.getByRole("button", { name: "Approve" }).click();
+  await expect(dialog.getByText("This file isn't JSON: export the endpoint's pricing.json again.")).toBeVisible();
+
+  await dialog.getByLabel("Models and prices").setInputFiles(PRICING_FILE);
   await dialog.getByLabel("Base URL").fill("https://llm.corp.internal");
   await dialog.getByRole("button", { name: "Approve" }).click();
   await expect(dialog.getByText("This host resolves to a private or reserved address.")).toBeVisible();
 
   await dialog.getByLabel("Base URL").fill("https://gateway.example.com");
   await dialog.getByLabel(/Pricing note/).fill("Billed by the company.");
+  await dialog.getByLabel("Models and prices").setInputFiles(PRICING_FILE);
   await dialog.getByRole("button", { name: "Approve" }).click();
   await expect(page.getByText("Company gateway is approved")).toBeVisible();
   await expect(dialog).toHaveCount(0);
@@ -81,6 +92,39 @@ test("an admin approves an endpoint: validation, a private host refused, then su
   await expect(row.getByText("Billed by the company.")).toBeVisible();
   await expect(row.getByText("Enabled")).toBeVisible();
   await expect(row.getByText("by @octocat")).toBeVisible();
+});
+
+test("an endpoint's page lists its models and prices; an admin uploads new prices and chooses what it offers", async ({ signIn }) => {
+  const page = await signIn("octocat");
+  await page.goto("/admin/endpoints");
+  await page.getByRole("link", { name: "Anthropic API" }).click();
+  await expect(page.getByRole("heading", { name: "Anthropic API" })).toBeVisible();
+  const sonnet = page.getByRole("row", { name: /claude-sonnet-5-5/ });
+  await expect(sonnet.getByText("Default", { exact: true })).toBeVisible();
+  await expect(sonnet.getByText("Seeded", { exact: false })).toBeVisible();
+  await expect(page.getByRole("row", { name: /DeepSeek/ }).getByText("Free, up to 50.00M tokens a run")).toBeVisible();
+
+  // A new list: Opus is dropped (it loses its price), a model with a zero price stays unpriced.
+  await page.getByRole("button", { name: "Upload pricing" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("pricing.json").setInputFiles({
+    name: "pricing.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(JSON.stringify({ "claude-sonnet-5-5": { input_cost_per_token: 3e-6, output_cost_per_token: 1.5e-5 }, "claude-haiku-5-5": { input_cost_per_token: 1e-6, output_cost_per_token: 5e-6 }, forgotten: { input_cost_per_token: 0, output_cost_per_token: 0 } })),
+  });
+  await dialog.getByRole("button", { name: "Upload" }).click();
+  await expect(page.getByText("Anthropic API's prices are updated")).toBeVisible();
+  await expect(page.getByRole("row", { name: /claude-opus-5-5/ }).getByText("Unpriced")).toBeVisible();
+  await expect(page.getByRole("row", { name: /forgotten/ }).getByRole("checkbox")).toBeDisabled();
+  await expect(sonnet.getByText("$3.00")).toBeVisible();
+
+  // The defaults stay offered.
+  await page.getByRole("checkbox", { name: "Offer claude-sonnet-5-5" }).click();
+  await page.getByRole("button", { name: "Save offered models" }).click();
+  await expect(page.getByText("The default models must stay offered: choose other defaults first.")).toBeVisible();
+  await page.getByRole("checkbox", { name: "Offer claude-sonnet-5-5" }).click();
+  await page.getByRole("button", { name: "Save offered models" }).click();
+  await expect(page.getByText("Anthropic API offers 2 models")).toBeVisible();
 });
 
 test("an admin disables an endpoint after confirming, then enables it again", async ({ signIn }) => {

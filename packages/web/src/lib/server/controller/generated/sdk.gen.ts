@@ -4,8 +4,8 @@ import * as z from 'zod';
 
 import { client } from './client.gen.ts';
 import type { Client, ClientMeta, Options as Options2, RequestResult, TDataShape } from './client/index.ts';
-import type { AddMyLlmKeyData, AddMyLlmKeyErrors, AddMyLlmKeyResponses, ApproveEndpointData, ApproveEndpointErrors, ApproveEndpointResponses, CompleteMyOnboardingData, CompleteMyOnboardingErrors, CompleteMyOnboardingResponses, CreateInvitationData, CreateInvitationErrors, CreateInvitationResponses, DeleteMyLlmKeyData, DeleteMyLlmKeyErrors, DeleteMyLlmKeyResponses, GetMeData, GetMeErrors, GetMeResponses, GetModelStatsData, GetModelStatsErrors, GetModelStatsResponses, GetMyLlmKeyEventsData, GetMyLlmKeyEventsErrors, GetMyLlmKeyEventsResponses, GetMyLlmKeysData, GetMyLlmKeysErrors, GetMyLlmKeysResponses, GetMyModelsData, GetMyModelsErrors, GetMyModelsResponses, GetMyUsageData, GetMyUsageErrors, GetMyUsageResponses, ListEndpointsData, ListEndpointsResponses, ListInvitationsData, ListInvitationsErrors, ListInvitationsResponses, ListOrgsData, ListOrgsErrors, ListOrgsResponses, ListRefusalsData, ListRefusalsErrors, ListRefusalsResponses, ListRunsData, ListRunsErrors, ListRunsResponses, ListUsersData, ListUsersResponses, RemoveMyLlmKeyTargetData, RemoveMyLlmKeyTargetErrors, RemoveMyLlmKeyTargetResponses, ReplaceMyLlmKeyData, ReplaceMyLlmKeyErrors, ReplaceMyLlmKeyResponses, RevokeInvitationData, RevokeInvitationResponses, SetEndpointEnabledData, SetEndpointEnabledErrors, SetEndpointEnabledResponses, SetMyLlmKeyTargetData, SetMyLlmKeyTargetErrors, SetMyLlmKeyTargetResponses, SetMyModelsData, SetMyModelsErrors, SetMyModelsResponses, SetUserCapabilitiesData, SetUserCapabilitiesErrors, SetUserCapabilitiesResponses, UpdateMyLlmKeyData, UpdateMyLlmKeyErrors, UpdateMyLlmKeyResponses } from './types.gen.ts';
-import { zAddMyLlmKeyBody, zAddMyLlmKeyResponse, zApproveEndpointBody, zApproveEndpointResponse, zCompleteMyOnboardingResponse, zCreateInvitationBody, zCreateInvitationResponse, zDeleteMyLlmKeyPath, zDeleteMyLlmKeyResponse, zGetMeResponse, zGetModelStatsQuery, zGetModelStatsResponse, zGetMyLlmKeyEventsQuery, zGetMyLlmKeyEventsResponse, zGetMyLlmKeysResponse, zGetMyModelsResponse, zGetMyUsageQuery, zGetMyUsageResponse, zListEndpointsResponse, zListInvitationsResponse, zListOrgsQuery, zListOrgsResponse, zListRefusalsQuery, zListRefusalsResponse, zListRunsQuery, zListRunsResponse, zListUsersResponse, zRemoveMyLlmKeyTargetQuery, zRemoveMyLlmKeyTargetResponse, zReplaceMyLlmKeyBody, zReplaceMyLlmKeyPath, zReplaceMyLlmKeyResponse, zRevokeInvitationPath, zRevokeInvitationResponse, zSetEndpointEnabledBody, zSetEndpointEnabledPath, zSetEndpointEnabledResponse, zSetMyLlmKeyTargetBody, zSetMyLlmKeyTargetResponse, zSetMyModelsBody, zSetMyModelsResponse, zSetUserCapabilitiesBody, zSetUserCapabilitiesPath, zSetUserCapabilitiesResponse, zUpdateMyLlmKeyBody, zUpdateMyLlmKeyPath, zUpdateMyLlmKeyResponse } from './zod.gen.ts';
+import type { AddMyLlmKeyData, AddMyLlmKeyErrors, AddMyLlmKeyResponses, ApproveEndpointData, ApproveEndpointErrors, ApproveEndpointResponses, CompleteMyOnboardingData, CompleteMyOnboardingErrors, CompleteMyOnboardingResponses, CreateInvitationData, CreateInvitationErrors, CreateInvitationResponses, DeleteMyLlmKeyData, DeleteMyLlmKeyErrors, DeleteMyLlmKeyResponses, GetMeData, GetMeErrors, GetMeResponses, GetModelStatsData, GetModelStatsErrors, GetModelStatsResponses, GetMyLlmKeyEventsData, GetMyLlmKeyEventsErrors, GetMyLlmKeyEventsResponses, GetMyLlmKeysData, GetMyLlmKeysErrors, GetMyLlmKeysResponses, GetMyModelsData, GetMyModelsErrors, GetMyModelsResponses, GetMyUsageData, GetMyUsageErrors, GetMyUsageResponses, ListEndpointModelsData, ListEndpointModelsErrors, ListEndpointModelsResponses, ListEndpointsData, ListEndpointsResponses, ListInvitationsData, ListInvitationsErrors, ListInvitationsResponses, ListOrgsData, ListOrgsErrors, ListOrgsResponses, ListRefusalsData, ListRefusalsErrors, ListRefusalsResponses, ListRunsData, ListRunsErrors, ListRunsResponses, ListUsersData, ListUsersResponses, RemoveMyLlmKeyTargetData, RemoveMyLlmKeyTargetErrors, RemoveMyLlmKeyTargetResponses, ReplaceMyLlmKeyData, ReplaceMyLlmKeyErrors, ReplaceMyLlmKeyResponses, RevokeInvitationData, RevokeInvitationResponses, SetEndpointDefaultsData, SetEndpointDefaultsErrors, SetEndpointDefaultsResponses, SetEndpointEnabledData, SetEndpointEnabledErrors, SetEndpointEnabledResponses, SetEndpointOfferedModelsData, SetEndpointOfferedModelsErrors, SetEndpointOfferedModelsResponses, SetMyLlmKeyTargetData, SetMyLlmKeyTargetErrors, SetMyLlmKeyTargetResponses, SetMyModelsData, SetMyModelsErrors, SetMyModelsResponses, SetUserCapabilitiesData, SetUserCapabilitiesErrors, SetUserCapabilitiesResponses, UpdateMyLlmKeyData, UpdateMyLlmKeyErrors, UpdateMyLlmKeyResponses, UploadEndpointPricingData, UploadEndpointPricingErrors, UploadEndpointPricingResponses } from './types.gen.ts';
+import { zAddMyLlmKeyBody, zAddMyLlmKeyResponse, zApproveEndpointBody, zApproveEndpointResponse, zCompleteMyOnboardingResponse, zCreateInvitationBody, zCreateInvitationResponse, zDeleteMyLlmKeyPath, zDeleteMyLlmKeyResponse, zGetMeResponse, zGetModelStatsQuery, zGetModelStatsResponse, zGetMyLlmKeyEventsQuery, zGetMyLlmKeyEventsResponse, zGetMyLlmKeysResponse, zGetMyModelsResponse, zGetMyUsageQuery, zGetMyUsageResponse, zListEndpointModelsPath, zListEndpointModelsResponse, zListEndpointsResponse, zListInvitationsResponse, zListOrgsQuery, zListOrgsResponse, zListRefusalsQuery, zListRefusalsResponse, zListRunsQuery, zListRunsResponse, zListUsersResponse, zRemoveMyLlmKeyTargetQuery, zRemoveMyLlmKeyTargetResponse, zReplaceMyLlmKeyBody, zReplaceMyLlmKeyPath, zReplaceMyLlmKeyResponse, zRevokeInvitationPath, zRevokeInvitationResponse, zSetEndpointDefaultsBody, zSetEndpointDefaultsPath, zSetEndpointDefaultsResponse, zSetEndpointEnabledBody, zSetEndpointEnabledPath, zSetEndpointEnabledResponse, zSetEndpointOfferedModelsBody, zSetEndpointOfferedModelsPath, zSetEndpointOfferedModelsResponse, zSetMyLlmKeyTargetBody, zSetMyLlmKeyTargetResponse, zSetMyModelsBody, zSetMyModelsResponse, zSetUserCapabilitiesBody, zSetUserCapabilitiesPath, zSetUserCapabilitiesResponse, zUpdateMyLlmKeyBody, zUpdateMyLlmKeyPath, zUpdateMyLlmKeyResponse, zUploadEndpointPricingBody, zUploadEndpointPricingPath, zUploadEndpointPricingResponse } from './zod.gen.ts';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -506,6 +506,94 @@ export const setEndpointEnabled = <ThrowOnError extends boolean = false>(options
             type: 'apiKey'
         }],
     url: '/v1/admin/endpoints/{id}/enabled',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * An endpoint's models, with their current prices
+ */
+export const listEndpointModels = <ThrowOnError extends boolean = false>(options: Options<ListEndpointModelsData, ThrowOnError>): RequestResult<ListEndpointModelsResponses, ListEndpointModelsErrors, ThrowOnError> => (options.client ?? client).get<ListEndpointModelsResponses, ListEndpointModelsErrors, ThrowOnError>({
+    requestValidator: async (data) => await z.object({
+        body: z.never().optional(),
+        path: zListEndpointModelsPath,
+        query: z.never().optional()
+    }).parseAsync(data),
+    responseValidator: async (data) => await zListEndpointModelsResponse.parseAsync(data),
+    security: [{
+            in: 'cookie',
+            name: '__Secure-macaron.session_token',
+            type: 'apiKey'
+        }],
+    url: '/v1/admin/endpoints/{id}/models',
+    ...options
+});
+
+/**
+ * Replace a generic endpoint's catalog with a pricing document; models it no longer names lose their price
+ */
+export const uploadEndpointPricing = <ThrowOnError extends boolean = false>(options: Options<UploadEndpointPricingData, ThrowOnError>): RequestResult<UploadEndpointPricingResponses, UploadEndpointPricingErrors, ThrowOnError> => (options.client ?? client).put<UploadEndpointPricingResponses, UploadEndpointPricingErrors, ThrowOnError>({
+    requestValidator: async (data) => await z.object({
+        body: zUploadEndpointPricingBody,
+        path: zUploadEndpointPricingPath,
+        query: z.never().optional()
+    }).parseAsync(data),
+    responseValidator: async (data) => await zUploadEndpointPricingResponse.parseAsync(data),
+    security: [{
+            in: 'cookie',
+            name: '__Secure-macaron.session_token',
+            type: 'apiKey'
+        }],
+    url: '/v1/admin/endpoints/{id}/pricing',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * The models an endpoint's users may pick; its defaults stay among them
+ */
+export const setEndpointOfferedModels = <ThrowOnError extends boolean = false>(options: Options<SetEndpointOfferedModelsData, ThrowOnError>): RequestResult<SetEndpointOfferedModelsResponses, SetEndpointOfferedModelsErrors, ThrowOnError> => (options.client ?? client).put<SetEndpointOfferedModelsResponses, SetEndpointOfferedModelsErrors, ThrowOnError>({
+    requestValidator: async (data) => await z.object({
+        body: zSetEndpointOfferedModelsBody,
+        path: zSetEndpointOfferedModelsPath,
+        query: z.never().optional()
+    }).parseAsync(data),
+    responseValidator: async (data) => await zSetEndpointOfferedModelsResponse.parseAsync(data),
+    security: [{
+            in: 'cookie',
+            name: '__Secure-macaron.session_token',
+            type: 'apiKey'
+        }],
+    url: '/v1/admin/endpoints/{id}/offered',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * The models runs on an endpoint use when a key picks none
+ */
+export const setEndpointDefaults = <ThrowOnError extends boolean = false>(options: Options<SetEndpointDefaultsData, ThrowOnError>): RequestResult<SetEndpointDefaultsResponses, SetEndpointDefaultsErrors, ThrowOnError> => (options.client ?? client).put<SetEndpointDefaultsResponses, SetEndpointDefaultsErrors, ThrowOnError>({
+    requestValidator: async (data) => await z.object({
+        body: zSetEndpointDefaultsBody,
+        path: zSetEndpointDefaultsPath,
+        query: z.never().optional()
+    }).parseAsync(data),
+    responseValidator: async (data) => await zSetEndpointDefaultsResponse.parseAsync(data),
+    security: [{
+            in: 'cookie',
+            name: '__Secure-macaron.session_token',
+            type: 'apiKey'
+        }],
+    url: '/v1/admin/endpoints/{id}/defaults',
     ...options,
     headers: {
         'Content-Type': 'application/json',

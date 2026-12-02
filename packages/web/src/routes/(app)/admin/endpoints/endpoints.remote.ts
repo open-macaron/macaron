@@ -1,23 +1,41 @@
 import { invalid } from "@sveltejs/kit";
 import { command, form, query } from "$app/server";
-import { EndpointEnabled, EndpointInput } from "#lib/admin/forms.js";
+import { z } from "zod";
+import { DefaultsInput, EndpointEnabled, EndpointInput, OfferedInput, UploadPricingInput } from "#lib/admin/forms.js";
 import { requireAdmin } from "#lib/server/admin/access.js";
 import { controller, fieldRefusal, unwrap } from "#lib/server/controller/index.js";
-import { approveEndpoint as approve, listEndpoints, setEndpointEnabled as setEnabled } from "#lib/server/controller/generated/sdk.gen.js";
+import {
+  approveEndpoint as approve,
+  listEndpointModels,
+  listEndpoints,
+  setEndpointDefaults,
+  setEndpointEnabled as setEnabled,
+  setEndpointOfferedModels,
+  uploadEndpointPricing,
+} from "#lib/server/controller/generated/sdk.gen.js";
+import { readPricing } from "./pricing.ts";
 
 export const getEndpoints = query(async () => {
   requireAdmin();
   return unwrap(await listEndpoints({ client: controller() })).endpoints;
 });
 
-export const approveEndpoint = form(EndpointInput, async (body, issue) => {
+/** An endpoint's models, with their current prices. */
+export const getEndpointModels = query(z.uuid(), async (id) => {
   requireAdmin();
-  const result = await approve({ client: controller(), body });
+  return unwrap(await listEndpointModels({ client: controller(), path: { id } })).models;
+});
+
+export const approveEndpoint = form(EndpointInput, async ({ pricing: file, ...endpoint }, issue) => {
+  requireAdmin();
+  const document = await readPricing(file);
+  if ("problem" in document) invalid(issue.pricing(document.problem));
+  const result = await approve({ client: controller(), body: { provider: "generic", ...endpoint, pricing: document.pricing } });
   const refusal = fieldRefusal(result);
-  if (refusal !== undefined) invalid(refusal.field === "name" ? issue.name(refusal.message) : issue.baseUrl(refusal.message));
-  const endpoint = unwrap(result);
+  if (refusal !== undefined) invalid(refusal.field === "name" ? issue.name(refusal.message) : refusal.field === "pricing" ? issue.pricing(refusal.message) : issue.baseUrl(refusal.message));
+  const approved = unwrap(result);
   void getEndpoints().refresh();
-  return { name: endpoint.name, baseUrl: endpoint.baseUrl };
+  return { id: approved.id, name: approved.name, baseUrl: approved.baseUrl };
 });
 
 export const setEndpointEnabled = command(EndpointEnabled, async ({ id, enabled }) => {
@@ -25,4 +43,37 @@ export const setEndpointEnabled = command(EndpointEnabled, async ({ id, enabled 
   const endpoint = unwrap(await setEnabled({ client: controller(), path: { id }, body: { enabled } }));
   void getEndpoints().refresh();
   return { name: endpoint.name, enabled: endpoint.enabled };
+});
+
+/** Replaces a generic endpoint's catalog with a pricing document. */
+export const uploadPricing = form(UploadPricingInput, async ({ endpointId, pricing: file }, issue) => {
+  requireAdmin();
+  const document = await readPricing(file);
+  if ("problem" in document) invalid(issue.pricing(document.problem));
+  const result = await uploadEndpointPricing({ client: controller(), path: { id: endpointId }, body: { pricing: document.pricing } });
+  const refusal = fieldRefusal(result);
+  if (refusal !== undefined) invalid(issue.pricing(refusal.message));
+  const report = unwrap(result);
+  void getEndpointModels(endpointId).refresh();
+  return report;
+});
+
+export const setOffered = form(OfferedInput, async ({ endpointId, modelIds }, issue) => {
+  requireAdmin();
+  const result = await setEndpointOfferedModels({ client: controller(), path: { id: endpointId }, body: { modelIds } });
+  const refusal = fieldRefusal(result);
+  if (refusal !== undefined) invalid(issue.modelIds(refusal.message));
+  unwrap(result);
+  void getEndpointModels(endpointId).refresh();
+  return { offered: modelIds.length };
+});
+
+export const setDefaults = form(DefaultsInput, async ({ endpointId, modelId, fastModelId }, issue) => {
+  requireAdmin();
+  const result = await setEndpointDefaults({ client: controller(), path: { id: endpointId }, body: { modelId, fastModelId } });
+  const refusal = fieldRefusal(result);
+  if (refusal !== undefined) invalid(refusal.field === "fastModelId" ? issue.fastModelId(refusal.message) : issue.modelId(refusal.message));
+  unwrap(result);
+  void getEndpointModels(endpointId).refresh();
+  return { saved: true };
 });
