@@ -360,8 +360,8 @@ catalogs:
       specifier: 8.23.1
       version: 8.23.1
     pg-boss:
-      specifier: 12.39.0
-      version: 12.39.0
+      specifier: 12.40.0
+      version: 12.40.0
     picomatch:
       specifier: 4.0.7
       version: 4.0.7
@@ -620,7 +620,7 @@ importers:
         version: 8.23.1
       pg-boss:
         specifier: 'catalog:'
-        version: 12.39.0(@opentelemetry/api@1.9.1)
+        version: 12.40.0(@opentelemetry/api@1.9.1)
       pino:
         specifier: 'catalog:'
         version: 10.4.0
@@ -4108,8 +4108,8 @@ packages:
   perfect-debounce@2.1.0:
     resolution: {integrity: sha512-LjgdTytVFXeUgtHZr9WYViYSM/g8MkcTPYDlPa3cDqMirHjKiSZPYd6DoL7pK8AJQr+uWkQvCjHNdiMqsrJs+g==}
 
-  pg-boss@12.39.0:
-    resolution: {integrity: sha512-4KE+T1JVr5tmMa9Blg9ILBli4ZdfleA55PiVthGuQu7neHgnr0JD/VJseCET/Sms3HscghDPVo6z5dhPpB2e7g==}
+  pg-boss@12.40.0:
+    resolution: {integrity: sha512-iGnTn4NFSkDiPy10HgtGxpbAHabb3acro5VnbIpzR0O/hgGre8x7r70aN90U8/j3RS/NkLk/aVY6r+SsB80xvg==}
     engines: {node: '>=22.12.0'}
     hasBin: true
     peerDependencies:
@@ -8094,7 +8094,7 @@ snapshots:
 
   perfect-debounce@2.1.0: {}
 
-  pg-boss@12.39.0(@opentelemetry/api@1.9.1):
+  pg-boss@12.40.0(@opentelemetry/api@1.9.1):
     dependencies:
       '@opentelemetry/api': 1.9.1
       cron-parser: 5.10.6
