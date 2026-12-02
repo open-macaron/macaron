@@ -1,5 +1,17 @@
 # @open-macaron/controller
 
+## 0.27.0
+
+### Minor Changes
+
+- b1b5b28: Users can save several LLM keys (up to 10, each named). Their default key pays for every run, except on the organisations and repositories they set another key for: a repository wins over its organisation. Monthly caps, in dollars and in tokens on free models, are now per key. Deleting a key sends what it paid for back to the default, and the key page warns about it first. A migration turns each existing key into its user's default, carrying over the user's caps. `/v1/me/llm-key`, `/v1/me/month` and `/v1/me/monthly-cap` are replaced by `/v1/me/llm-keys` and `/v1/me/llm-key-targets`.
+
+### Patch Changes
+
+- Updated dependencies [b1b5b28]
+  - @open-macaron/contracts@0.23.0
+  - @open-macaron/review@0.5.7
+
 ## 0.26.12
 
 ### Patch Changes
