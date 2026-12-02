@@ -1,6 +1,5 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures.ts";
-import { labelled, PRICED } from "./pricing.ts";
 
 const KEY = "sk-ant-api03-e2e-secret-value-1234";
 const OTHER = "sk-ant-api03-e2e-secret-value-5678";
@@ -243,39 +242,36 @@ test("a key starts with a token cap for free models, which its owner changes and
   await expect(page.getByRole("progressbar", { name: "Share of the monthly token cap of Personal used" })).toBeHidden();
 });
 
-test("a user picks the models their runs use, among the ones the gateway prices", async ({ signIn }) => {
-  const page = await signIn("octocat");
+test("a user picks the models a key's runs use, among its endpoint's, blank keeping the endpoint's defaults", async ({ signIn }) => {
+  const page = await signIn("defunkt");
   await page.goto("/settings/key");
+  const model = page.getByLabel("Model", { exact: true });
+  const fast = page.getByLabel("Fast model");
+  const review = page.getByLabel("Review model");
+  // What the key's endpoint offers, beside its defaults.
+  await expect(model.locator("option")).toHaveText([
+    "Endpoint default (claude-sonnet-5-5)",
+    "claude-haiku-5-5",
+    "claude-opus-5-5",
+    "claude-sonnet-5-5",
+    "rits/deepseek-ai/DeepSeek-V4.1-Flash-1017 (free, capped by tokens)",
+  ]);
+  await expect(fast.locator("option").first()).toHaveText("Endpoint default (claude-haiku-5-5)");
+  await expect(review.locator("option").first()).toHaveText("Same as the model");
 
-  const defaultModel = page.getByLabel("Default model");
-  const fastModel = page.getByLabel("Fast model");
-  const reviewModel = page.getByLabel("Review model");
-  // The priced or free models, beside the configuration's choice.
-  await expect(defaultModel.locator("option")).toHaveText(["The configuration's default", ...PRICED.map(labelled)]);
-  // Rules are checked on the default model unless the user picks one for them.
-  await expect(reviewModel.locator("option")).toHaveText(["Same as your default model", ...PRICED.map(labelled)]);
-
-  const picked = PRICED.at(-1) ?? "";
-  const pickedFast = PRICED.at(0) ?? "";
-  await defaultModel.selectOption(picked);
-  await fastModel.selectOption(pickedFast);
-  await reviewModel.selectOption(pickedFast);
+  await model.selectOption({ label: "claude-opus-5-5" });
+  await review.selectOption({ label: "rits/deepseek-ai/DeepSeek-V4.1-Flash-1017 (free, capped by tokens)" });
   await page.getByRole("button", { name: "Save models" }).click();
-  await expect(page.getByText("Your model choices are saved")).toBeVisible();
-
+  await expect(page.getByText(`The models of "Personal" are saved`)).toBeVisible();
   await page.reload();
-  await expect(page.getByLabel("Default model")).toHaveValue(picked);
-  await expect(page.getByLabel("Fast model")).toHaveValue(pickedFast);
-  await expect(page.getByLabel("Review model")).toHaveValue(pickedFast);
+  await expect(page.getByLabel("Model", { exact: true }).locator("option:checked")).toHaveText("claude-opus-5-5");
+  await expect(page.getByLabel("Review model").locator("option:checked")).toHaveText("rits/deepseek-ai/DeepSeek-V4.1-Flash-1017 (free, capped by tokens)");
 
-  // Back to the configuration's choices: blank clears every pick.
-  await page.getByLabel("Default model").selectOption("");
-  await page.getByLabel("Fast model").selectOption("");
+  // Blank again: the endpoint's defaults.
+  await page.getByLabel("Model", { exact: true }).selectOption("");
   await page.getByLabel("Review model").selectOption("");
   await page.getByRole("button", { name: "Save models" }).click();
-  await expect(page.getByText("Your model choices are saved")).toBeVisible();
+  await expect(page.getByText(`The models of "Personal" are saved`)).toBeVisible();
   await page.reload();
-  await expect(page.getByLabel("Default model")).toHaveValue("");
-  await expect(page.getByLabel("Fast model")).toHaveValue("");
-  await expect(page.getByLabel("Review model")).toHaveValue("");
+  await expect(page.getByLabel("Model", { exact: true })).toHaveValue("");
 });

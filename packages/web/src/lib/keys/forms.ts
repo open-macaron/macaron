@@ -5,13 +5,13 @@ import { z } from "zod";
 
 // Records are the controller's API types, from its generated client. Type-only: erased from the
 // browser bundle, so nothing of the server-only client reaches it.
-import type { GetMyLlmKeyEventsResponse, GetMyLlmKeysResponse, GetMyModelsResponse } from "#lib/server/controller/generated/types.gen.js";
+import type { GetMyLlmKeyEventsResponse, GetMyLlmKeysResponse } from "#lib/server/controller/generated/types.gen.js";
 
 export type MyLlmKeys = GetMyLlmKeysResponse;
 export type LlmKey = MyLlmKeys["keys"][number];
 export type EndpointChoice = MyLlmKeys["endpoints"][number];
 export type KeyMonth = LlmKey["month"];
-export type MyModels = GetMyModelsResponse;
+export type OfferedModel = EndpointChoice["models"][number];
 export type LlmKeyEvent = GetMyLlmKeyEventsResponse["events"][number];
 
 /** The history's page size: the same arguments on both sides, so a change refreshes the page shown. */
@@ -38,8 +38,8 @@ export const KeyNameField = z
  */
 export const AddKeyInput = z.object({ name: KeyNameField, endpointId: z.uuid("Choose an endpoint."), _key: KeyValue });
 
-/** A new secret for the saved key `keyId`. */
-export const ReplaceKeyInput = z.object({ keyId: z.uuid(), endpointId: z.uuid("Choose an endpoint."), _key: KeyValue });
+/** A new secret for the saved key `keyId`, on its endpoint. */
+export const ReplaceKeyInput = z.object({ keyId: z.uuid(), _key: KeyValue });
 
 /** An organisation (`owner`) or a repository (`owner/name`), as the controller's KeyTarget. */
 export const TargetInput = z.object({
@@ -74,12 +74,11 @@ export const TokenCapInput = z.object({
     .transform((cap) => cap ?? null),
 });
 
-/** A model pick; blank leaves that choice to the configuration. */
-const ModelField = z
-  .string()
-  .trim()
-  .max(200, "A model name is at most 200 characters.")
-  .transform((model) => (model === "" ? undefined : model));
+/** A model pick: blank keeps the endpoint's default (null). */
+const Pick = z
+  .union([z.uuid(), z.literal("")])
+  .optional()
+  .transform((id) => (id === undefined || id === "" ? null : id));
 
-/** The models form's input: the controller's preference, a blank field left out. */
-export const ModelPreferenceInput = z.object({ model: ModelField, fastModel: ModelField, reviewModel: ModelField });
+/** A key's models, among its endpoint's offered ones. */
+export const PicksInput = z.object({ keyId: z.uuid(), modelId: Pick, fastModelId: Pick, reviewModelId: Pick });

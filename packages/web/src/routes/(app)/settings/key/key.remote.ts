@@ -1,7 +1,7 @@
 import { invalid } from "@sveltejs/kit";
 import { command, form, query } from "$app/server";
 import { z } from "zod";
-import { AddKeyInput, CapInput, HISTORY_PAGE, ModelPreferenceInput, ReplaceKeyInput, TargetInput, TokenCapInput } from "#lib/keys/forms.js";
+import { AddKeyInput, CapInput, HISTORY_PAGE, PicksInput, ReplaceKeyInput, TargetInput, TokenCapInput } from "#lib/keys/forms.js";
 import { requireUser } from "#lib/server/admin/access.js";
 import { controller, errorCode, fieldRefusal, unwrap, unwrapEmpty } from "#lib/server/controller/index.js";
 import {
@@ -9,11 +9,9 @@ import {
   deleteMyLlmKey,
   getMyLlmKeyEvents,
   getMyLlmKeys,
-  getMyModels,
   removeMyLlmKeyTarget,
   replaceMyLlmKey,
   setMyLlmKeyTarget,
-  setMyModels,
   updateMyLlmKey,
 } from "#lib/server/controller/generated/sdk.gen.js";
 
@@ -57,11 +55,9 @@ export const addKey = form(AddKeyInput, async ({ name, endpointId, _key }, issue
   );
 });
 
-export const replaceKey = form(ReplaceKeyInput, async ({ keyId, endpointId, _key }, issue): Promise<SaveOutcome> => {
+export const replaceKey = form(ReplaceKeyInput, async ({ keyId, _key }, issue): Promise<SaveOutcome> => {
   requireUser();
-  return saved(await replaceMyLlmKey({ client: controller(), path: { id: keyId }, body: { endpointId, key: _key } }), (field, message) =>
-    invalid(field === "endpointId" ? issue.endpointId(message) : field === "key" ? issue._key(message) : message),
-  );
+  return saved(await replaceMyLlmKey({ client: controller(), path: { id: keyId }, body: { key: _key } }), (field, message) => invalid(field === "key" ? issue._key(message) : message));
 });
 
 export const deleteKey = command(z.uuid(), async (id): Promise<{ readonly deleted: boolean }> => {
@@ -113,21 +109,13 @@ export const removeTarget = command(z.string().min(1).max(141), async (target) =
   void getMyKeys().refresh();
 });
 
-/** The models the gateway prices, and the ones the signed-in user picked. */
-export const getModels = query(async () => {
+/** A key's models, among its endpoint's offered ones: blank keeps the endpoint's default. */
+export const setPicks = form(PicksInput, async ({ keyId, modelId, fastModelId, reviewModelId }, issue) => {
   requireUser();
-  return unwrap(await getMyModels({ client: controller() }));
-});
-
-export const setModels = form(ModelPreferenceInput, async (preference, issue) => {
-  requireUser();
-  const result = await setMyModels({ client: controller(), body: { preference } });
+  const result = await updateMyLlmKey({ client: controller(), path: { id: keyId }, body: { picks: { modelId, fastModelId, reviewModelId } } });
   const refusal = fieldRefusal(result);
-  if (refusal !== undefined) {
-    const field = refusal.field === "fastModel" || refusal.field === "reviewModel" ? refusal.field : "model";
-    invalid(issue[field](refusal.message));
-  }
-  const models = unwrap(result);
-  void getModels().refresh();
-  return models;
+  if (refusal !== undefined) invalid(refusal.field === "fastModelId" ? issue.fastModelId(refusal.message) : refusal.field === "reviewModelId" ? issue.reviewModelId(refusal.message) : issue.modelId(refusal.message));
+  const key = unwrap(result);
+  void getMyKeys().refresh();
+  return { name: key.name };
 });

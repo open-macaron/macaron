@@ -19,7 +19,6 @@ import {
   zAddMyLlmKeyResponse,
   zGetMyLlmKeyEventsResponse,
   zGetMyLlmKeysResponse,
-  zGetMyModelsResponse,
   zGetMyUsageResponse,
   zGetModelStatsResponse,
   zListEndpointModelsResponse,
@@ -39,8 +38,6 @@ import {
   zReplaceMyLlmKeyBody,
   zReplaceMyLlmKeyResponse,
   zSetMyLlmKeyTargetBody,
-  zSetMyModelsBody,
-  zSetMyModelsResponse,
   zSetEndpointEnabledBody,
   zSetEndpointEnabledResponse,
   zSetUserCapabilitiesBody,
@@ -49,7 +46,6 @@ import {
   zUpdateMyLlmKeyResponse,
 } from "../src/lib/server/controller/generated/zod.gen.ts";
 import { PORTS } from "./ports.ts";
-import { FREE, PRICED } from "./pricing.ts";
 
 type User = z.infer<typeof zListUsersResponse>["users"][number];
 type Invitation = z.infer<typeof zListInvitationsResponse>["invitations"][number];
@@ -62,13 +58,15 @@ type LlmKeyEvent = z.infer<typeof zGetMyLlmKeyEventsResponse>["events"][number];
 type Run = z.infer<typeof zGetMyUsageResponse>["runs"][number];
 type AdminRun = z.infer<typeof zListRunsResponse>["runs"][number];
 type Refusal = z.infer<typeof zListRefusalsResponse>["refusals"][number];
-type Preference = z.infer<typeof zSetMyModelsBody>["preference"];
 
 
 /** The pinned price list, as the default endpoint's seed. */
 const PINNED = PricingDocument.parse(JSON.parse(readFileSync(new URL("../../../deploy/bifrost/pricing.json", import.meta.url), "utf8")));
 /** The price fields the admin page shows; the real catalog keeps every field Bifrost bills by. */
 const SHOWN = new Set(["input_cost_per_token", "output_cost_per_token", "cache_read_input_token_cost", "cache_creation_input_token_cost"]);
+
+const NO_PICKS: LlmKey["picks"] = { modelId: null, fastModelId: null, reviewModelId: null };
+const PICK_FIELDS: readonly (keyof LlmKey["picks"])[] = ["modelId", "fastModelId", "reviewModelId"];
 
 export const SESSION_COOKIE = "__Secure-macaron.session_token";
 const DAY = 86_400_000;
@@ -91,8 +89,6 @@ interface State {
   keys: Map<string, StoredKey[]>;
   /** By user id: organisation or repository → key id. */
   targets: Map<string, Map<string, string>>;
-  /** Each user's model picks. */
-  preferences: Map<string, Preference>;
   keyEvents: Map<string, LlmKeyEvent[]>;
   /** defunkt's runs: what /v1/me/usage lists. */
   runs: Run[];
@@ -168,9 +164,9 @@ function fresh(): State {
   const keys = new Map<string, StoredKey[]>();
   if (anthropic !== undefined) {
     const endpoint = { id: anthropic.id, name: anthropic.name, baseUrl: anthropic.baseUrl, pricingNote: anthropic.pricingNote, enabled: true };
-    keys.set("usrDefunkt", [{ id: randomUUID(), name: "Personal", isDefault: true, endpoint, last4: "4321", status: "valid", validatedAt: at(-1), createdAt: at(-20), updatedAt: at(-1), monthlyCapUsd: null, monthlyTokenCap: DEFAULT_MONTHLY_TOKEN_CAP }]);
+    keys.set("usrDefunkt", [{ id: randomUUID(), name: "Personal", isDefault: true, endpoint, last4: "4321", status: "valid", validatedAt: at(-1), createdAt: at(-20), updatedAt: at(-1), monthlyCapUsd: null, monthlyTokenCap: DEFAULT_MONTHLY_TOKEN_CAP, picks: NO_PICKS }]);
   }
-  return { users, invitations, endpoints, catalogs, keys, targets: new Map(), preferences: new Map(), keyEvents: new Map(), runs, adminRuns, refusals, onboarded: new Map(users.map((user) => [user.id, user.createdAt])), orgsBroken: false, renewals: 0 };
+  return { users, invitations, endpoints, catalogs, keys, targets: new Map(), keyEvents: new Map(), runs, adminRuns, refusals, onboarded: new Map(users.map((user) => [user.id, user.createdAt])), orgsBroken: false, renewals: 0 };
 }
 
 let state = fresh();
@@ -280,16 +276,6 @@ async function route(request: IncomingMessage): Promise<Reply> {
     });
   }
   if (url.pathname.startsWith("/v1/me/llm-key")) return llmKeyRoute(url, method, user, request);
-  if (url.pathname === "/v1/me/models") {
-    if (method === "PUT") {
-      const { preference } = zSetMyModelsBody.parse(await readJson(request));
-      const refused = (field: string, model: string | undefined): Reply | undefined => (model === undefined || PRICED.includes(model) ? undefined : reply(409, undefined, { error: "field_refused", field, message: `${model} has no pinned price and isn't marked free, so nothing could cap a run on it.` }));
-      const refusal = refused("model", preference.model) ?? refused("fastModel", preference.fastModel) ?? refused("reviewModel", preference.reviewModel);
-      if (refusal !== undefined) return refusal;
-      state.preferences.set(user.id, preference);
-    }
-    return reply(200, method === "PUT" ? zSetMyModelsResponse : zGetMyModelsResponse, { models: PRICED, free: FREE, preference: state.preferences.get(user.id) ?? {} });
-  }
   if (user.role !== "admin") return reply(403, undefined, { error: "forbidden" });
 
   if (url.pathname === "/v1/admin/models") return reply(200, zGetModelStatsResponse, modelStats(url.searchParams.get("range") ?? "30d"));
@@ -440,6 +426,13 @@ function recordKeyEvent(user: User, event: Omit<LlmKeyEvent, "id" | "at" | "thre
 
 const refused = (field: string, message: string): Reply => reply(409, undefined, { error: "field_refused", field, message });
 
+/** What an endpoint offers its users: offered, priced models of its catalog. */
+function offeredOn(endpointId: string): z.infer<typeof zGetMyLlmKeysResponse>["endpoints"][number]["models"] {
+  return (state.catalogs.get(endpointId) ?? []).flatMap((model) =>
+    model.offered && model.price !== null ? [{ id: model.id, name: model.name, label: model.label, readsImages: model.readsImages, isDefault: model.isDefault, isDefaultFast: model.isDefaultFast, free: model.price.free }] : [],
+  );
+}
+
 /** A key as the API shows it: defunkt's runs are billed to the default key. */
 function shown(user: User, key: StoredKey): LlmKey {
   const { monthlyCapUsd, monthlyTokenCap, ...rest } = key;
@@ -473,7 +466,7 @@ async function llmKeyRoute(url: URL, method: string, user: User, request: Incomi
   }
   const enabled = state.endpoints.filter((endpoint) => endpoint.enabled);
   if (url.pathname === "/v1/me/llm-keys" && method === "GET") {
-    const choices = enabled.map(({ id, name, provider, baseUrl, pricingNote }) => ({ id, name, provider, baseUrl, pricingNote }));
+    const choices = enabled.map(({ id, name, provider, baseUrl, pricingNote }) => ({ id, name, provider, baseUrl, pricingNote, models: offeredOn(id) }));
     const sorted = keys.toSorted((a, b) => Number(b.isDefault) - Number(a.isDefault) || a.name.localeCompare(b.name));
     return reply(200, zGetMyLlmKeysResponse, { keys: sorted.map((key) => shown(user, key)), endpoints: choices, storage: true, maxKeys: 10, freshUntil: freshUntil(user) });
   }
@@ -487,6 +480,14 @@ async function llmKeyRoute(url: URL, method: string, user: User, request: Incomi
     if (body.name !== undefined) existing.name = body.name;
     if (body.monthlyCapUsd !== undefined) existing.monthlyCapUsd = body.monthlyCapUsd;
     if (body.monthlyTokenCap !== undefined) existing.monthlyTokenCap = body.monthlyTokenCap;
+    if (body.picks !== undefined) {
+      const offered = new Set(offeredOn(existing.endpoint.id).map((model) => model.id));
+      for (const field of PICK_FIELDS) {
+        const picked = body.picks[field];
+        if (picked !== null && !offered.has(picked)) return refused(field, "Pick one of the models this key's endpoint offers.");
+      }
+      existing.picks = body.picks;
+    }
     return reply(200, zUpdateMyLlmKeyResponse, shown(user, existing));
   }
   if (Date.parse(freshUntil(user)) < Date.now()) return reply(403, undefined, { error: "fresh_session_required" });
@@ -497,7 +498,8 @@ async function llmKeyRoute(url: URL, method: string, user: User, request: Incomi
     recordKeyEvent(user, { kind: "deleted", keyName: existing.name, endpointName: existing.endpoint.name, last4: existing.last4, detail: dropped.length === 0 ? null : `${dropped.join(", ")} fall back to the default key` });
     return reply(204, undefined, undefined);
   }
-  const body = existing === undefined ? zAddMyLlmKeyBody.parse(await readJson(request)) : { name: existing.name, ...zReplaceMyLlmKeyBody.parse(await readJson(request)) };
+  // A new key names its endpoint; a replaced one stays on its own.
+  const body = existing === undefined ? zAddMyLlmKeyBody.parse(await readJson(request)) : { name: existing.name, endpointId: existing.endpoint.id, ...zReplaceMyLlmKeyBody.parse(await readJson(request)) };
   if (existing === undefined && keys.some((key) => key.name === body.name)) return refused("name", "You have a key with this name already.");
   const endpoint = enabled.find((candidate) => candidate.id === body.endpointId);
   if (endpoint === undefined) return refused("endpointId", "Choose one of the endpoints in the list.");
@@ -515,7 +517,7 @@ async function llmKeyRoute(url: URL, method: string, user: User, request: Incomi
     recordKeyEvent(user, { kind: "replaced", keyName: existing.name, endpointName: endpoint.name, last4, detail: `replaces the key ending in ${previous}` });
     return reply(200, zReplaceMyLlmKeyResponse, { key: shown(user, existing), missingModels: ["claude-opus-5-5"] });
   }
-  const added: StoredKey = { id: randomUUID(), name: body.name, isDefault: !keys.some((key) => key.isDefault), createdAt: now, monthlyCapUsd: null, monthlyTokenCap: DEFAULT_MONTHLY_TOKEN_CAP, ...fields };
+  const added: StoredKey = { id: randomUUID(), name: body.name, isDefault: !keys.some((key) => key.isDefault), createdAt: now, monthlyCapUsd: null, monthlyTokenCap: DEFAULT_MONTHLY_TOKEN_CAP, picks: NO_PICKS, ...fields };
   keys.push(added);
   recordKeyEvent(user, { kind: "created", keyName: added.name, endpointName: endpoint.name, last4, detail: null });
   return reply(201, zAddMyLlmKeyResponse, { key: shown(user, added), missingModels: ["claude-opus-5-5"] });

@@ -127,6 +127,18 @@ test("an endpoint's page lists its models and prices; an admin uploads new price
   await expect(page.getByText("Anthropic API offers 2 models")).toBeVisible();
 });
 
+test("an admin chooses an endpoint's default models among the offered ones", async ({ signIn }) => {
+  const page = await signIn("octocat");
+  await page.goto("/admin/endpoints");
+  await page.getByRole("link", { name: "Anthropic API" }).click();
+  const model = page.getByLabel("Default model");
+  await expect(model.locator("option:checked")).toHaveText("claude-sonnet-5-5");
+  await model.selectOption({ label: "claude-opus-5-5" });
+  await page.getByRole("button", { name: "Save defaults" }).click();
+  await expect(page.getByText("Anthropic API's defaults are saved")).toBeVisible();
+  await expect(page.getByRole("row", { name: /claude-opus-5-5/ }).getByText("Default", { exact: true })).toBeVisible();
+});
+
 test("an admin disables an endpoint after confirming, then enables it again", async ({ signIn }) => {
   const page = await signIn("octocat");
   await page.goto("/admin/endpoints");
