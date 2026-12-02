@@ -1,5 +1,11 @@
 # @open-macaron/providers
 
+## 0.2.1
+
+### Patch Changes
+
+- 64cc373: OpenRouter: a model whose reasoning, image or audio tokens cost no more than the output or input tokens Bifrost bills them as is priced, rather than refused (Gemini 4 Neon, among 8).
+
 ## 0.2.0
 
 ### Minor Changes
