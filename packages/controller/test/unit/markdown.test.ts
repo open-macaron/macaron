@@ -35,8 +35,8 @@ describe("resolveAttachments", () => {
 describe("cost table", () => {
   const table = renderCostTable(
     [
-      { loop: 1, state: "completed", trigger: "mention by @alice", mode: "implement", model: "anthropic/claude-sonnet-5.5", costMicros: 1_840_000, runUrl: "https://r/1" },
-      { loop: 2, state: "failed", trigger: "review by @bob", mode: "address_review", model: "anthropic/claude-sonnet-5.5", costMicros: 620_000, runUrl: null },
+      { loop: 1, state: "completed", trigger: "mention by @alice", mode: "implement", model: "claude-sonnet-5.5", costMicros: 1_840_000, runUrl: "https://r/1" },
+      { loop: 2, state: "failed", trigger: "review by @bob", mode: "address_review", model: "claude-sonnet-5.5", costMicros: 620_000, runUrl: null },
     ],
     4_000,
     4,
@@ -84,10 +84,10 @@ describe("status header", () => {
     expect(statusHeader({ loop: 1, mode: "plan", platform: "linux", model: "claude-sonnet-5-5", runUrl: null, knowledge: none })).toBe("**macaron-bot** · loop 1 · `plan` · model `claude-sonnet-5-5`");
   });
 
-  it("names another platform and the lessons the run was given, with their commit", () => {
+  it("names another platform, the model as runs send it, and the lessons the run was given, with their commit", () => {
     const commit = CommitSha.parse("abcdef1".padEnd(40, "0"));
-    expect(statusHeader({ loop: 2, mode: "reproduce", platform: "windows", model: "anthropic/claude-opus-5-5", runUrl: "https://example.org/run", knowledge: { commit, lessons: [lesson] } })).toBe(
-      `**macaron-bot** · loop 2 · \`reproduce\` · Windows · model \`claude-opus-5-5\` · [run](https://example.org/run) · 1 lesson from [open-macaron/knowledge@abcdef1](https://github.com/open-macaron/knowledge/tree/${commit})`,
+    expect(statusHeader({ loop: 2, mode: "reproduce", platform: "windows", model: "rits/deepseek-ai/DeepSeek-V4.1-Flash-1017", runUrl: "https://example.org/run", knowledge: { commit, lessons: [lesson] } })).toBe(
+      `**macaron-bot** · loop 2 · \`reproduce\` · Windows · model \`rits/deepseek-ai/DeepSeek-V4.1-Flash-1017\` · [run](https://example.org/run) · 1 lesson from [open-macaron/knowledge@abcdef1](https://github.com/open-macaron/knowledge/tree/${commit})`,
     );
   });
 });
@@ -96,14 +96,14 @@ describe("runFooter", () => {
   it("names the runner, the model and the run by its id, says where work continues, and keeps the spent line replaceable", () => {
     const commit = CommitSha.parse("abcdef1".padEnd(40, "0"));
     const footer = runFooter(
-      { loop: 2, mode: "reproduce", platform: "windows", model: "anthropic/claude-opus-5-5", runUrl: "https://example.org/run/9", knowledge: { commit, lessons: [lesson] }, runner: "windows-2025", ghRunId: 9 },
+      { loop: 2, mode: "reproduce", platform: "windows", model: "anthropic:claude-opus-5.5", runUrl: "https://example.org/run/9", knowledge: { commit, lessons: [lesson] }, runner: "windows-2025", ghRunId: 9 },
       "Work continues in #42.",
       spentLine(0, true),
     );
     expect(footer).toBe(
       [
         "---",
-        `<sub>macaron-bot · loop 2 · \`reproduce\` · runner \`windows-2025\` · model \`claude-opus-5-5\` · [run 9](https://example.org/run/9) · 1 lesson from [open-macaron/knowledge@abcdef1](https://github.com/open-macaron/knowledge/tree/${commit})</sub>`,
+        `<sub>macaron-bot · loop 2 · \`reproduce\` · runner \`windows-2025\` · model \`anthropic:claude-opus-5.5\` · [run 9](https://example.org/run/9) · 1 lesson from [open-macaron/knowledge@abcdef1](https://github.com/open-macaron/knowledge/tree/${commit})</sub>`,
         "Work continues in #42.",
         "<sub>Spent on this thread: $0.00 ⏳.</sub>",
       ].join("\n"),

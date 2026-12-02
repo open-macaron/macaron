@@ -72,7 +72,7 @@ export function renderCostTable(rows: readonly CostRow[], routerMicros: UsdMicro
     escapeCell(row.trigger),
     row.mode,
     STATE_LABEL[row.state],
-    escapeCell(modelName(row.model)),
+    escapeCell(row.model),
     row.costMicros === null ? SETTLING : formatUsd(row.costMicros),
     row.runUrl === null ? "" : `[run](${row.runUrl})`,
   ]);
@@ -95,11 +95,6 @@ export function upsertCostSection(body: string, section: string): string {
   const end = body.indexOf(COST_END, start);
   if (start === -1 || end === -1) return `${body.trimEnd()}\n\n${section}\n`;
   return `${body.slice(0, start)}${section}${body.slice(end + COST_END.length)}`;
-}
-
-/** A model as readers know it, without the LLM backend's provider prefix (`anthropic/…`). */
-export function modelName(model: string): string {
-  return model.replace(/^[^/]+\//, "");
 }
 
 /** markdown-table doesn't escape cell content: a `|` would split the cell. */
@@ -132,7 +127,7 @@ export function statusHeader(header: StatusHeader): string {
   const parts = [`**macaron-bot**`, `loop ${String(header.loop)}`, `\`${header.mode}\``];
   // Linux is every run's default: only another platform is worth a word.
   if (header.platform !== "linux") parts.push(PLATFORM_NAMES[header.platform]);
-  parts.push(`model \`${modelName(header.model)}\``);
+  parts.push(`model \`${header.model}\``);
   if (header.runUrl !== null) parts.push(`[run](${header.runUrl})`);
   return [...parts, ...lessonsPart(header.knowledge)].join(" · ");
 }
@@ -145,7 +140,7 @@ export function runFooter(footer: RunFooter, where: string, spent: string): stri
   const parts = ["macaron-bot", `loop ${String(footer.loop)}`, `\`${footer.mode}\``];
   // The runner label names the platform already.
   if (footer.runner !== undefined) parts.push(`runner \`${footer.runner}\``);
-  parts.push(`model \`${modelName(footer.model)}\``);
+  parts.push(`model \`${footer.model}\``);
   if (footer.runUrl !== null) parts.push(`[run${footer.ghRunId === null ? "" : ` ${String(footer.ghRunId)}`}](${footer.runUrl})`);
   return ["---", `<sub>${[...parts, ...lessonsPart(footer.knowledge)].join(" · ")}</sub>`, ...(where === "" ? [] : [where]), spent].join("\n");
 }
