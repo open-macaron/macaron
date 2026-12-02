@@ -1,17 +1,17 @@
 import type { StartedPostgreSqlContainer } from "@testcontainers/postgresql";
-import { Capability, DEFAULT_MONTHLY_TOKEN_CAP, Ticket } from "@open-macaron/contracts";
-import { eq, sql } from "drizzle-orm";
+import { Capability, DEFAULT_MONTHLY_TOKEN_CAP, MAX_LLM_KEYS, Ticket } from "@open-macaron/contracts";
+import { desc, eq, sql } from "drizzle-orm";
 import { Logger } from "@nestjs/common";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { MonthlyCapService } from "../../src/accounts/monthly-cap.service.ts";
 import type { SessionUser } from "../../src/accounts/sessions.service.ts";
 import { FieldRefused, FreshSessionRequired, KeyStorageUnavailable, TooManyAttempts } from "../../src/common/errors.ts";
 import { connectAndMigrate, type Db } from "../../src/db/db.module.ts";
-import { llmEndpoints, llmKeyEvents, llmKeys, users } from "../../src/db/schema.ts";
+import { llmEndpoints, llmKeyEvents, llmKeys, llmKeyTargets, users } from "../../src/db/schema.ts";
 import type { ProbeResult } from "../../src/keys/key-check.ts";
 import { KeyRing, keyAad, SealBroken } from "../../src/keys/key-ring.ts";
 import { KeyRotation } from "../../src/keys/key-rotation.ts";
-import { type ChosenKey, LlmKeysService } from "../../src/keys/llm-keys.service.ts";
+import { type ChosenKey, LlmKeysService, MAX_KEY_TARGETS } from "../../src/keys/llm-keys.service.ts";
 import { RunsRepository } from "../../src/runs/runs.repository.ts";
 import { FakeClock } from "../support/fakes.ts";
 import { runContext } from "../support/fixtures.ts";
@@ -372,3 +372,33 @@ describe("KeyRotation", () => {
     expect(await new KeyRotation(db, v3).rotate()).toEqual({ current: 3, resealed: 0, unreadable: 2 });
   });
 });
+
+describe("LlmKeysService's limits", () => {
+  // Sealed values these tests never open, after the rotation tests: they would count them.
+  const sealed = { kekVersion: 1, iv: Buffer.alloc(12), ciphertext: Buffer.alloc(16), tag: Buffer.alloc(16), last4: "0000", validatedAt: new Date() };
+
+  it("keeps 10 keys per user, refusing an 11th before it reaches the endpoint", async () => {
+    await db.insert(users).values({ id: "user-c", name: "Carol", email: "carol@example.test", githubId: 13, githubLogin: "carol" });
+    await db.insert(llmKeys).values(Array.from({ length: MAX_LLM_KEYS }, (_, index) => ({ userId: "user-c", name: `Key ${String(index)}`, isDefault: index === 0, endpointId, ...sealed })));
+    const before = (await keys().events("user-c", 10, undefined)).events.length;
+    expect(await rejection(keys().add(signedIn("user-c"), { name: "One more", endpointId, key: GOOD }))).toMatchObject({ field: "name", message: "You have 10 keys already: delete one first." });
+    expect((await keys().events("user-c", 10, undefined)).events).toHaveLength(before);
+  });
+
+  it("names at most 200 organisations and repositories per user; moving one is never refused", async () => {
+    const [first] = await db.select({ id: llmKeys.id }).from(llmKeys).where(eq(llmKeys.userId, "user-c"));
+    if (first === undefined) throw new Error("no key");
+    await db.insert(llmKeyTargets).values(Array.from({ length: MAX_KEY_TARGETS }, (_, index) => ({ userId: "user-c", target: `org-${String(index)}`, keyId: first.id })));
+    expect(await rejection(keys().setTarget(signedIn("user-c"), { target: "one-more", keyId: first.id }))).toMatchObject({ field: "target" });
+    await keys().setTarget(signedIn("user-c"), { target: "org-7", keyId: first.id });
+  });
+
+  it("records the key a refused replacement was for", async () => {
+    const [first] = await db.select({ id: llmKeys.id }).from(llmKeys).where(eq(llmKeys.userId, "user-c"));
+    if (first === undefined) throw new Error("no key");
+    await rejection(keys().replace(signedIn("user-c"), first.id, { endpointId, key: "sk-ant-wrong-000000000000ffff" }));
+    const [latest] = await db.select().from(llmKeyEvents).where(eq(llmKeyEvents.userId, "user-c")).orderBy(desc(llmKeyEvents.at));
+    expect(latest).toMatchObject({ kind: "rejected", keyId: first.id, last4: "ffff" });
+  });
+});
+

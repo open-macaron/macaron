@@ -332,6 +332,8 @@ export const MyLlmKeys = z.object({
   endpoints: z.array(EndpointChoice),
   /** False when this deployment can't store keys (no key-encryption key): saving is refused. */
   storage: z.boolean(),
+  /** How many keys a user may save (MAX_LLM_KEYS). */
+  maxKeys: z.int().positive(),
   /** Until when this session may save or delete a key; sign in again after. */
   freshUntil: Timestamp,
 });

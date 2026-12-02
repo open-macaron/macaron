@@ -284,7 +284,8 @@ export class Publisher {
   /** No run happened (a route, caps, pause): a reply where it was asked, 😕. */
   async reportRefusal(thread: ThreadRecord, subject: Subject, reason: string): Promise<void> {
     const upstream = repoRef(thread.repo);
-    await this.post(() => this.writer.comment(upstream, subject.number, `**macaron-bot** · not started\n\n😕 ${reason}`));
+    // Refusals quote what users chose (a key's name): no mention may come out of them.
+    await this.post(() => this.writer.comment(upstream, subject.number, `**macaron-bot** · not started\n\n😕 ${sanitize(reason, new Set())}`));
     await this.reactions.finish(thread.id, thread.loops + 1, upstream, "confused");
   }
 

@@ -14,9 +14,10 @@ import {
 } from "@open-macaron/contracts";
 import { z } from "zod";
 import { type Asker, capabilityRefusal } from "../accounts/access.ts";
-import { MonthlyCapService, monthStart } from "../accounts/monthly-cap.service.ts";
+import { keyDeletedMeanwhile, MonthlyCapService, monthStart } from "../accounts/monthly-cap.service.ts";
 import { UsersService } from "../accounts/users.service.ts";
 import { type ChosenKey, LlmKeysService } from "../keys/llm-keys.service.ts";
+import { violates } from "../db/constraint.ts";
 import { ModelPreferencesService, type RunModels } from "../keys/model-preferences.service.ts";
 import { BudgetService, type RunKeyRef } from "../budget/budget.service.ts";
 import { PriceList } from "../budget/price-list.ts";
@@ -119,7 +120,7 @@ export class RunLauncher {
     if ("outcome" in checked) return checked.outcome;
     // Last, as it asks the payer's endpoint: whoever asked pays, on their own key.
     const { payer, llmKey } = checked;
-    const settings = `${this.env.PUBLIC_URL}/settings/key`;
+    const settings = this.settings;
     const resolved = await this.keys.upstreamFor(payer.userId, llmKey, settings);
     if ("refusal" in resolved) return { kind: "refused", reason: resolved.refusal };
     const { upstream } = resolved;
@@ -136,21 +137,28 @@ export class RunLauncher {
     // Runs on free models cost $0: their key's token cap bounds them instead, with the same words.
     const overTokens = limitTokens === undefined ? undefined : await this.caps.tokenRefusal(llmKey.id, limitTokens, settings);
     if (overTokens !== undefined) return { kind: "refused", reason: overTokens };
-    const run = await this.runs.createRun({
-      threadId: thread.id,
-      ticket: Ticket.parse(`t_${randomBytes(32).toString("base64url")}`),
-      mode,
-      harness: config.harness,
-      model: models.model,
-      fastModel: models.fastModel,
-      context,
-      route,
-      limitMicros: toMicros(limitUsd),
-      tokenLimit: limitTokens,
-      triggerGithubId: request.triggerGithubId,
-      payerId: payer.userId,
-      llmKeyId: llmKey.id,
-    });
+    let run: RunRecord;
+    try {
+      run = await this.runs.createRun({
+        threadId: thread.id,
+        ticket: Ticket.parse(`t_${randomBytes(32).toString("base64url")}`),
+        mode,
+        harness: config.harness,
+        model: models.model,
+        fastModel: models.fastModel,
+        context,
+        route,
+        limitMicros: toMicros(limitUsd),
+        tokenLimit: limitTokens,
+        triggerGithubId: request.triggerGithubId,
+        payerId: payer.userId,
+        llmKeyId: llmKey.id,
+      });
+    } catch (error: unknown) {
+      // The key was deleted since it was chosen: refused, as if it had been before.
+      if (violates(error, "runs_llm_key_id_llm_keys_id_fkey")) return { kind: "refused", reason: keyDeletedMeanwhile(settings) };
+      throw error;
+    }
 
     let key: RunKeyRef | undefined;
     let dispatched: RunRecord;
@@ -327,6 +335,11 @@ export class RunLauncher {
     return exhausted === undefined ? reason : `${reason}: ${exhausted}`;
   }
 
+  /** The key page, which refusals about keys and caps link to. */
+  private get settings(): string {
+    return `${this.env.PUBLIC_URL}/settings/key`;
+  }
+
   /** Who pays for the run and on which of their keys, or why it doesn't start now. */
   private async check(request: LaunchRequest): Promise<{ readonly payer: Asker; readonly llmKey: ChosenKey } | { readonly outcome: LaunchOutcome }> {
     const refused = (reason: string): { readonly outcome: LaunchOutcome } => ({ outcome: { kind: "refused", reason } });
@@ -351,7 +364,7 @@ export class RunLauncher {
     const repoCommitted = (await this.runs.spentOnRepoSince(thread.repo, monthStart(now))) + (await this.runs.reservedMicros({ repo: thread.repo }));
     if (repoCommitted + limit > toMicros(caps.perRepoMonthUsd)) return refused("this repository reached its monthly budget");
 
-    const settings = `${this.env.PUBLIC_URL}/settings/key`;
+    const settings = this.settings;
     const chosen = await this.keys.keyFor(asker.userId, thread.repo, settings);
     if ("refusal" in chosen) return refused(chosen.refusal);
     const overCap = await this.caps.refusal(chosen.key.id, limit, settings);

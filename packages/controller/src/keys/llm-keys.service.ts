@@ -1,8 +1,8 @@
 import { Inject, Injectable, Logger } from "@nestjs/common";
 import { InjectDrizzle } from "@nestjs/drizzle";
 import { type AddLlmKey, type LlmKey, type LlmKeyEvents, MAX_LLM_KEYS, type MyLlmKeys, type ReplaceLlmKey, type SavedLlmKey, type SetKeyTarget, type UpdateLlmKey } from "@open-macaron/contracts";
-import { and, asc, count, desc, eq, gte, inArray, lt, ne, or } from "drizzle-orm";
-import { MonthlyCapService } from "../accounts/monthly-cap.service.ts";
+import { and, asc, count, desc, eq, gte, inArray, lt, ne, or, sql } from "drizzle-orm";
+import { keyDeletedMeanwhile, MonthlyCapService } from "../accounts/monthly-cap.service.ts";
 import type { SessionUser } from "../accounts/sessions.service.ts";
 import { Clock } from "../common/clock.ts";
 import { CONFIGURED_MODELS } from "../config/configured-models.ts";
@@ -41,7 +41,20 @@ export interface ChosenKey {
 /** The organisation of a repository (`owner/name`, any case), and both as targets name them. */
 export function targetsOf(repo: string): { readonly repo: string; readonly org: string } {
   const slug = repo.toLowerCase();
-  return { repo: slug, org: slug.slice(0, slug.indexOf("/")) };
+  const slash = slug.indexOf("/");
+  if (slash <= 0) throw new Error(`not a repository: ${repo}`);
+  return { repo: slug, org: slug.slice(0, slash) };
+}
+
+type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
+
+/**
+ * Serialises changes to one user's keys and targets across controller replicas, until the
+ * transaction ends: the checks on their number, names and default then hold. Row locks can't, as
+ * a user's first key has no row to lock.
+ */
+async function lockKeysOf(tx: Tx, userId: string): Promise<void> {
+  await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${`macaron/llm-keys/${userId}`}, 0))`);
 }
 
 /**
@@ -77,9 +90,10 @@ export class LlmKeysService {
       .where(eq(llmEndpoints.enabled, true))
       .orderBy(llmEndpoints.createdAt);
     return {
-      keys: await Promise.all(rows.map(({ key, endpoint }) => this.view(key, endpoint))),
+      keys: await this.views(user.id, rows),
       endpoints,
       storage: this.ring !== undefined,
+      maxKeys: MAX_LLM_KEYS,
       freshUntil: new Date(user.signedInAt.getTime() + FRESH_SESSION_MS).toISOString(),
     };
   }
@@ -93,12 +107,16 @@ export class LlmKeysService {
       const keys = await this.db.select({ name: llmKeys.name }).from(llmKeys).where(eq(llmKeys.userId, user.id));
       if (keys.length >= MAX_LLM_KEYS) throw new FieldRefused("name", `You have ${String(MAX_LLM_KEYS)} keys already: delete one first.`);
       if (keys.some((key) => key.name === input.name)) throw new FieldRefused("name", "You have a key with this name already.");
-      const checked = await this.check(user, input.endpointId, input.key, input.name);
+      const checked = await this.check(user, input.endpointId, input.key, input.name, undefined);
       const now = this.clock.now();
       const sealed = ring.seal(input.key, keyAad(user.id, checked.endpoint.id));
       const stored = await this.db.transaction(async (tx) => {
-        // Locks the user's keys: two first keys can't both become the default.
-        const existing = await tx.select({ isDefault: llmKeys.isDefault }).from(llmKeys).where(eq(llmKeys.userId, user.id)).for("update");
+        await lockKeysOf(tx, user.id);
+        // Checked again under the lock: another replica may have saved one meanwhile.
+        const existing = await tx.select({ name: llmKeys.name, isDefault: llmKeys.isDefault }).from(llmKeys).where(eq(llmKeys.userId, user.id));
+        if (existing.length >= MAX_LLM_KEYS) throw new FieldRefused("name", `You have ${String(MAX_LLM_KEYS)} keys already: delete one first.`);
+        if (existing.some((key) => key.name === input.name)) throw new FieldRefused("name", "You have a key with this name already.");
+        // A key saved while the user has no default becomes it: their first, or one after they deleted the default.
         const [row] = await tx
           .insert(llmKeys)
           .values({ userId: user.id, name: input.name, isDefault: !existing.some((key) => key.isDefault), endpointId: checked.endpoint.id, ...sealed, last4: checked.last4, status: "valid", validatedAt: now, updatedAt: now })
@@ -108,7 +126,7 @@ export class LlmKeysService {
         return row;
       });
       this.logger.log(`@${user.githubLogin} saved a key for ${checked.endpoint.name}`);
-      return { key: await this.view(stored, checked.endpoint), missingModels: checked.missingModels };
+      return { key: await this.view(user.id, stored, checked.endpoint), missingModels: checked.missingModels };
     });
   }
 
@@ -116,7 +134,7 @@ export class LlmKeysService {
   async replace(user: SessionUser, keyId: string, input: ReplaceLlmKey): Promise<SavedLlmKey> {
     return this.oneSaveAtATime(user, async (ring) => {
       const current = await this.owned(user.id, keyId);
-      const checked = await this.check(user, input.endpointId, input.key, current.name);
+      const checked = await this.check(user, input.endpointId, input.key, current.name, keyId);
       const now = this.clock.now();
       const sealed = ring.seal(input.key, keyAad(user.id, checked.endpoint.id));
       const stored = await this.db.transaction(async (tx) => {
@@ -141,7 +159,7 @@ export class LlmKeysService {
         return row;
       });
       this.logger.log(`@${user.githubLogin} replaced a key for ${checked.endpoint.name}`);
-      return { key: await this.view(stored, checked.endpoint), missingModels: checked.missingModels };
+      return { key: await this.view(user.id, stored, checked.endpoint), missingModels: checked.missingModels };
     });
   }
 
@@ -166,7 +184,7 @@ export class LlmKeysService {
    * Counts the attempt, then checks the key with its endpoint. No database connection is held during
    * the check (up to 10 s): a user can't tie up the pool. A refusal is in the history.
    */
-  private async check(user: SessionUser, endpointId: string, key: string, keyName: string): Promise<{ readonly endpoint: EndpointRow; readonly last4: string; readonly missingModels: string[] }> {
+  private async check(user: SessionUser, endpointId: string, key: string, keyName: string, keyId: string | undefined): Promise<{ readonly endpoint: EndpointRow; readonly last4: string; readonly missingModels: string[] }> {
     const now = this.clock.now();
     const since = new Date(now.getTime() - HOUR_MS);
     const [attempts] = await this.db
@@ -186,7 +204,7 @@ export class LlmKeysService {
     if (result.outcome !== "accepted") {
       const rejected = result.outcome === "rejected";
       const detail = rejected ? `HTTP ${String(result.status)}` : result.reason;
-      await this.db.insert(llmKeyEvents).values({ userId: user.id, kind: result.outcome, keyName, endpointId: endpoint.id, last4, detail, at: now });
+      await this.db.insert(llmKeyEvents).values({ userId: user.id, kind: result.outcome, keyId, keyName, endpointId: endpoint.id, last4, detail, at: now });
       this.logger.log(`@${user.githubLogin}'s key for ${endpoint.name} not saved: ${result.outcome} (${detail})`);
       throw new FieldRefused(
         "key",
@@ -201,7 +219,8 @@ export class LlmKeysService {
   async update(user: SessionUser, keyId: string, input: UpdateLlmKey): Promise<LlmKey> {
     const now = this.clock.now();
     await this.db.transaction(async (tx) => {
-      const keys = await tx.select({ id: llmKeys.id, name: llmKeys.name }).from(llmKeys).where(eq(llmKeys.userId, user.id)).for("update");
+      await lockKeysOf(tx, user.id);
+      const keys = await tx.select({ id: llmKeys.id, name: llmKeys.name }).from(llmKeys).where(eq(llmKeys.userId, user.id));
       if (!keys.some((key) => key.id === keyId)) throw new FieldRefused("id", "This key doesn't exist.");
       if (input.name !== undefined && keys.some((key) => key.id !== keyId && key.name === input.name)) throw new FieldRefused("name", "You have a key with this name already.");
       // The old default first: one default per user, enforced by a unique index.
@@ -219,7 +238,7 @@ export class LlmKeysService {
     });
     const [row] = await this.db.select({ key: llmKeys, endpoint: llmEndpoints }).from(llmKeys).innerJoin(llmEndpoints, eq(llmEndpoints.id, llmKeys.endpointId)).where(eq(llmKeys.id, keyId));
     if (row === undefined) throw new FieldRefused("id", "This key doesn't exist.");
-    return this.view(row.key, row.endpoint);
+    return this.view(user.id, row.key, row.endpoint);
   }
 
   /**
@@ -230,7 +249,12 @@ export class LlmKeysService {
   async remove(user: SessionUser, keyId: string): Promise<void> {
     this.requireFresh(user);
     await this.db.transaction(async (tx) => {
-      const targets = await tx.select({ target: llmKeyTargets.target }).from(llmKeyTargets).where(eq(llmKeyTargets.keyId, keyId)).orderBy(asc(llmKeyTargets.target));
+      await lockKeysOf(tx, user.id);
+      const targets = await tx
+        .select({ target: llmKeyTargets.target })
+        .from(llmKeyTargets)
+        .where(and(eq(llmKeyTargets.userId, user.id), eq(llmKeyTargets.keyId, keyId)))
+        .orderBy(asc(llmKeyTargets.target));
       const [deleted] = await tx
         .delete(llmKeys)
         .where(and(eq(llmKeys.id, keyId), eq(llmKeys.userId, user.id)))
@@ -253,7 +277,8 @@ export class LlmKeysService {
   /** Runs on an organisation or repository are billed to `keyId` from now on, instead of the default key. */
   async setTarget(user: SessionUser, input: SetKeyTarget): Promise<void> {
     await this.db.transaction(async (tx) => {
-      const [key] = await tx.select({ id: llmKeys.id }).from(llmKeys).where(and(eq(llmKeys.id, input.keyId), eq(llmKeys.userId, user.id))).for("update");
+      await lockKeysOf(tx, user.id);
+      const [key] = await tx.select({ id: llmKeys.id }).from(llmKeys).where(and(eq(llmKeys.id, input.keyId), eq(llmKeys.userId, user.id)));
       if (key === undefined) throw new FieldRefused("keyId", "Choose one of your keys.");
       const [targets] = await tx.select({ n: count() }).from(llmKeyTargets).where(and(eq(llmKeyTargets.userId, user.id), ne(llmKeyTargets.target, input.target)));
       if ((targets?.n ?? 0) >= MAX_KEY_TARGETS) throw new FieldRefused("target", `You name ${String(MAX_KEY_TARGETS)} organisations and repositories already: remove one first.`);
@@ -302,7 +327,7 @@ export class LlmKeysService {
       .innerJoin(llmEndpoints, eq(llmEndpoints.id, llmKeys.endpointId))
       .where(and(eq(llmKeys.id, chosen.id), eq(llmKeys.userId, userId)));
     const named = `this account's LLM key "${chosen.name}"`;
-    if (row === undefined) return { refusal: `${named} was deleted meanwhile: ask again (${settings})` };
+    if (row === undefined) return { refusal: keyDeletedMeanwhile(settings) };
     const { key, endpoint } = row;
     if (!endpoint.enabled) return { refusal: `${named} is for ${endpoint.name}, which an administrator disabled: save a key for another endpoint (${settings})` };
     if (key.status === "rejected") return { refusal: `${endpoint.name} refused ${named}: save it again, or another one (${settings})` };
@@ -340,24 +365,35 @@ export class LlmKeysService {
     return row;
   }
 
-  private async view(key: KeyRow, endpoint: EndpointRow): Promise<LlmKey> {
-    const [targets, month] = await Promise.all([
-      this.db.select({ target: llmKeyTargets.target }).from(llmKeyTargets).where(eq(llmKeyTargets.keyId, key.id)).orderBy(asc(llmKeyTargets.target)),
-      this.caps.month(key.id),
+  private async view(userId: string, key: KeyRow, endpoint: EndpointRow): Promise<LlmKey> {
+    const [view] = await this.views(userId, [{ key, endpoint }]);
+    if (view === undefined) throw new Error("no view of the key");
+    return view;
+  }
+
+  /** The user's keys as they see them: a query for their targets and three for their month, whatever their number. */
+  private async views(userId: string, rows: readonly { readonly key: KeyRow; readonly endpoint: EndpointRow }[]): Promise<LlmKey[]> {
+    const [targets, months] = await Promise.all([
+      this.db.select({ keyId: llmKeyTargets.keyId, target: llmKeyTargets.target }).from(llmKeyTargets).where(eq(llmKeyTargets.userId, userId)).orderBy(asc(llmKeyTargets.target)),
+      this.caps.months(rows.map(({ key }) => key)),
     ]);
-    return {
-      id: key.id,
-      name: key.name,
-      isDefault: key.isDefault,
-      endpoint: { id: endpoint.id, name: endpoint.name, baseUrl: endpoint.baseUrl, pricingNote: endpoint.pricingNote, enabled: endpoint.enabled },
-      last4: key.last4,
-      status: key.status,
-      targets: targets.map(({ target }) => target),
-      month,
-      validatedAt: key.validatedAt.toISOString(),
-      createdAt: key.createdAt.toISOString(),
-      updatedAt: key.updatedAt.toISOString(),
-    };
+    return rows.map(({ key, endpoint }) => {
+      const month = months.get(key.id);
+      if (month === undefined) throw new Error(`no month for key ${key.id}`);
+      return {
+        id: key.id,
+        name: key.name,
+        isDefault: key.isDefault,
+        endpoint: { id: endpoint.id, name: endpoint.name, baseUrl: endpoint.baseUrl, pricingNote: endpoint.pricingNote, enabled: endpoint.enabled },
+        last4: key.last4,
+        status: key.status,
+        targets: targets.filter((target) => target.keyId === key.id).map(({ target }) => target),
+        month,
+        validatedAt: key.validatedAt.toISOString(),
+        createdAt: key.createdAt.toISOString(),
+        updatedAt: key.updatedAt.toISOString(),
+      };
+    });
   }
 
   /** The key's history, newest first. */
