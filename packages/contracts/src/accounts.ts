@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { Capability } from "./capability.ts";
+import { PricingDocument, ProviderId } from "./catalog.ts";
 import { GitHubLogin, RepoSlug } from "./ids.ts";
 import { Mode } from "./mode.ts";
 
@@ -237,6 +238,8 @@ export type AdminRefusalsPage = z.infer<typeof AdminRefusalsPage>;
 export const Endpoint = z.object({
   id: z.uuid(),
   name: z.string(),
+  /** How macaron talks to it: its key check, and where its models and prices come from. Never changes. */
+  provider: ProviderId,
   baseUrl: z.url(),
   enabled: z.boolean(),
   pricingNote: z.string().nullable(),
@@ -259,23 +262,30 @@ export const EndpointBaseUrl = z
   }, "no credentials, query or fragment in the URL")
   .transform((value) => value.replace(/\/+$/, ""));
 
-export const CreateEndpoint = z.object({
-  name: z.string().trim().min(2).max(60),
-  baseUrl: EndpointBaseUrl,
-  pricingNote: z
-    .string()
-    .trim()
-    .max(280)
-    .nullish()
-    .transform((note) => (note === undefined || note === null || note === "" ? null : note)),
-});
+const EndpointName = z.string().trim().min(2).max(60);
+const PricingNote = z
+  .string()
+  .trim()
+  .max(280)
+  .nullish()
+  .transform((note) => (note === undefined || note === null || note === "" ? null : note));
+
+/**
+ * An endpoint the deployment approves at start (LLM_ENDPOINT_DEFAULTS): a generic one, whose
+ * models and prices an administrator uploads afterwards.
+ */
+export const EndpointDefault = z.object({ name: EndpointName, baseUrl: EndpointBaseUrl, pricingNote: PricingNote });
+export type EndpointDefault = z.infer<typeof EndpointDefault>;
+
+/** A generic endpoint: any Anthropic-compatible API, with the models and prices an administrator uploads. */
+export const CreateEndpoint = EndpointDefault.extend({ provider: z.literal("generic"), pricing: PricingDocument });
 export type CreateEndpoint = z.infer<typeof CreateEndpoint>;
 
 export const SetEndpointEnabled = z.object({ enabled: z.boolean() });
 export type SetEndpointEnabled = z.infer<typeof SetEndpointEnabled>;
 
 /** An endpoint as users pick it for their key. */
-export const EndpointChoice = Endpoint.pick({ id: true, name: true, baseUrl: true, pricingNote: true });
+export const EndpointChoice = Endpoint.pick({ id: true, name: true, provider: true, baseUrl: true, pricingNote: true });
 export type EndpointChoice = z.infer<typeof EndpointChoice>;
 
 export const LlmKeyStatus = z.enum(["valid", "rejected"]);
