@@ -6,7 +6,7 @@ test("the overview shows this month, the user's capabilities and recent runs", a
   await expect(page.getByText("$15.00")).toBeVisible();
   await expect(page.getByText("Tokens this month")).toBeVisible();
   await expect(page.getByText("120M", { exact: true })).toBeVisible();
-  await expect(page.getByText("Of your 500M monthly token cap, on free models.")).toBeVisible();
+  await expect(page.getByText(`The bar is your default key "Personal" against its 500M monthly token cap.`, { exact: false })).toBeVisible();
   await expect(page.getByText("Review", { exact: true })).toBeVisible();
   await expect(page.getByRole("row")).toHaveCount(6);
   await expect(page.getByText("Settling…")).toBeVisible();

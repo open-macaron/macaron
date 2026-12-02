@@ -60,6 +60,7 @@ async function newRun(n: number) {
     limitMicros: 1_000_000,
     triggerGithubId: 583231,
     payerId: PAYER_ID,
+    llmKeyId: null,
   });
   return { thread, run };
 }

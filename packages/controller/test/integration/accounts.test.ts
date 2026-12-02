@@ -298,6 +298,7 @@ describe("UsageService", () => {
         limitMicros: 1_000_000,
         triggerGithubId: 102,
         payerId: admin.id,
+        llmKeyId: null,
       });
       await db.update(runsTable).set({ createdAt: new Date(`2026-10-0${String(n)}T00:00:00Z`) }).where(eq(runsTable.id, run.id));
       if (n !== 3) await runs.settle(run.id, 250_000 * n, { repo: "org-x/repo-a", org: "x" }, clock.now(), 1_000_000 * n);

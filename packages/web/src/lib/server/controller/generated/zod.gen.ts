@@ -55,13 +55,11 @@ export const zGetMyUsageResponse = z.object({
     monthRuns: z.int().gte(0).lte(9007199254740991)
 });
 
-/**
- * Deleted, or there was none
- */
-export const zDeleteMyLlmKeyResponse = z.void();
-
-export const zGetMyLlmKeyResponse = z.object({
-    key: z.object({
+export const zGetMyLlmKeysResponse = z.object({
+    keys: z.array(z.object({
+        id: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
+        name: z.string(),
+        isDefault: z.boolean(),
         endpoint: z.object({
             id: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
             name: z.string(),
@@ -71,10 +69,19 @@ export const zGetMyLlmKeyResponse = z.object({
         }),
         last4: z.string(),
         status: z.enum(['valid', 'rejected']),
+        targets: z.array(z.string()),
+        month: z.object({
+            monthlyCapUsd: z.number().gt(0).lte(100000).nullable(),
+            spentUsd: z.number().gte(0),
+            reservedUsd: z.number().gte(0),
+            monthlyTokenCap: z.int().gt(0).lte(100000000000).nullable(),
+            tokensUsed: z.int().gte(0).lte(9007199254740991),
+            tokensReserved: z.int().gte(0).lte(9007199254740991)
+        }),
         validatedAt: z.iso.datetime().regex(/^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z|([+-](?:[01]\d|2[0-3]):[0-5]\d)))$/),
         createdAt: z.iso.datetime().regex(/^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z|([+-](?:[01]\d|2[0-3]):[0-5]\d)))$/),
         updatedAt: z.iso.datetime().regex(/^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z|([+-](?:[01]\d|2[0-3]):[0-5]\d)))$/)
-    }).nullable(),
+    })),
     endpoints: z.array(z.object({
         id: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
         name: z.string(),
@@ -82,16 +89,21 @@ export const zGetMyLlmKeyResponse = z.object({
         pricingNote: z.string().nullable()
     })),
     storage: z.boolean(),
+    maxKeys: z.int().gt(0).lte(9007199254740991),
     freshUntil: z.iso.datetime().regex(/^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z|([+-](?:[01]\d|2[0-3]):[0-5]\d)))$/)
 });
 
-export const zSaveMyLlmKeyBody = z.object({
+export const zAddMyLlmKeyBody = z.object({
+    name: z.string().min(1).max(40).regex(/^[\p{L}\p{N}][\p{L}\p{N} ._-]*$/u),
     endpointId: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
     key: z.string().min(8).max(1024).regex(/^[\x21-\x7e]+$/)
 });
 
-export const zSaveMyLlmKeyResponse = z.object({
+export const zAddMyLlmKeyResponse = z.object({
     key: z.object({
+        id: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
+        name: z.string(),
+        isDefault: z.boolean(),
         endpoint: z.object({
             id: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
             name: z.string(),
@@ -101,12 +113,126 @@ export const zSaveMyLlmKeyResponse = z.object({
         }),
         last4: z.string(),
         status: z.enum(['valid', 'rejected']),
+        targets: z.array(z.string()),
+        month: z.object({
+            monthlyCapUsd: z.number().gt(0).lte(100000).nullable(),
+            spentUsd: z.number().gte(0),
+            reservedUsd: z.number().gte(0),
+            monthlyTokenCap: z.int().gt(0).lte(100000000000).nullable(),
+            tokensUsed: z.int().gte(0).lte(9007199254740991),
+            tokensReserved: z.int().gte(0).lte(9007199254740991)
+        }),
         validatedAt: z.iso.datetime().regex(/^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z|([+-](?:[01]\d|2[0-3]):[0-5]\d)))$/),
         createdAt: z.iso.datetime().regex(/^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z|([+-](?:[01]\d|2[0-3]):[0-5]\d)))$/),
         updatedAt: z.iso.datetime().regex(/^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z|([+-](?:[01]\d|2[0-3]):[0-5]\d)))$/)
     }),
     missingModels: z.array(z.string())
 });
+
+export const zDeleteMyLlmKeyPath = z.object({
+    id: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/)
+});
+
+/**
+ * Deleted
+ */
+export const zDeleteMyLlmKeyResponse = z.void();
+
+export const zUpdateMyLlmKeyBody = z.object({
+    name: z.string().min(1).max(40).regex(/^[\p{L}\p{N}][\p{L}\p{N} ._-]*$/u).optional(),
+    isDefault: z.literal(true).optional(),
+    monthlyCapUsd: z.number().gt(0).lte(100000).nullish(),
+    monthlyTokenCap: z.int().gt(0).lte(100000000000).nullish()
+});
+
+export const zUpdateMyLlmKeyPath = z.object({
+    id: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/)
+});
+
+export const zUpdateMyLlmKeyResponse = z.object({
+    id: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
+    name: z.string(),
+    isDefault: z.boolean(),
+    endpoint: z.object({
+        id: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
+        name: z.string(),
+        baseUrl: z.url(),
+        pricingNote: z.string().nullable(),
+        enabled: z.boolean()
+    }),
+    last4: z.string(),
+    status: z.enum(['valid', 'rejected']),
+    targets: z.array(z.string()),
+    month: z.object({
+        monthlyCapUsd: z.number().gt(0).lte(100000).nullable(),
+        spentUsd: z.number().gte(0),
+        reservedUsd: z.number().gte(0),
+        monthlyTokenCap: z.int().gt(0).lte(100000000000).nullable(),
+        tokensUsed: z.int().gte(0).lte(9007199254740991),
+        tokensReserved: z.int().gte(0).lte(9007199254740991)
+    }),
+    validatedAt: z.iso.datetime().regex(/^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z|([+-](?:[01]\d|2[0-3]):[0-5]\d)))$/),
+    createdAt: z.iso.datetime().regex(/^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z|([+-](?:[01]\d|2[0-3]):[0-5]\d)))$/),
+    updatedAt: z.iso.datetime().regex(/^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z|([+-](?:[01]\d|2[0-3]):[0-5]\d)))$/)
+});
+
+export const zReplaceMyLlmKeyBody = z.object({
+    endpointId: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
+    key: z.string().min(8).max(1024).regex(/^[\x21-\x7e]+$/)
+});
+
+export const zReplaceMyLlmKeyPath = z.object({
+    id: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/)
+});
+
+export const zReplaceMyLlmKeyResponse = z.object({
+    key: z.object({
+        id: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
+        name: z.string(),
+        isDefault: z.boolean(),
+        endpoint: z.object({
+            id: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
+            name: z.string(),
+            baseUrl: z.url(),
+            pricingNote: z.string().nullable(),
+            enabled: z.boolean()
+        }),
+        last4: z.string(),
+        status: z.enum(['valid', 'rejected']),
+        targets: z.array(z.string()),
+        month: z.object({
+            monthlyCapUsd: z.number().gt(0).lte(100000).nullable(),
+            spentUsd: z.number().gte(0),
+            reservedUsd: z.number().gte(0),
+            monthlyTokenCap: z.int().gt(0).lte(100000000000).nullable(),
+            tokensUsed: z.int().gte(0).lte(9007199254740991),
+            tokensReserved: z.int().gte(0).lte(9007199254740991)
+        }),
+        validatedAt: z.iso.datetime().regex(/^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z|([+-](?:[01]\d|2[0-3]):[0-5]\d)))$/),
+        createdAt: z.iso.datetime().regex(/^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z|([+-](?:[01]\d|2[0-3]):[0-5]\d)))$/),
+        updatedAt: z.iso.datetime().regex(/^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z|([+-](?:[01]\d|2[0-3]):[0-5]\d)))$/)
+    }),
+    missingModels: z.array(z.string())
+});
+
+export const zRemoveMyLlmKeyTargetQuery = z.object({
+    target: z.string().regex(/^(?!-)[A-Za-z0-9-]{1,39}(?<!-)(\/[A-Za-z0-9._-]{1,100})?$/)
+});
+
+/**
+ * Removed, or not set
+ */
+export const zRemoveMyLlmKeyTargetResponse = z.void();
+
+export const zSetMyLlmKeyTargetBody = z.object({
+    target: z.string().regex(/^(?!-)[A-Za-z0-9-]{1,39}(?<!-)(\/[A-Za-z0-9._-]{1,100})?$/),
+    keyId: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/)
+});
+
+/**
+ * Set
+ */
+export const zSetMyLlmKeyTargetResponse = z.void();
 
 export const zGetMyLlmKeyEventsQuery = z.object({
     before: z.string().optional(),
@@ -125,6 +251,7 @@ export const zGetMyLlmKeyEventsResponse = z.object({
             'unreachable'
         ]),
         at: z.iso.datetime().regex(/^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z|([+-](?:[01]\d|2[0-3]):[0-5]\d)))$/),
+        keyName: z.string().nullable(),
         endpointName: z.string().nullable(),
         last4: z.string().nullable(),
         thread: z.object({
@@ -163,41 +290,6 @@ export const zSetMyModelsResponse = z.object({
         fastModel: z.string().min(1).max(200).optional(),
         reviewModel: z.string().min(1).max(200).optional()
     })
-});
-
-export const zGetMyMonthResponse = z.object({
-    monthlyCapUsd: z.number().gt(0).lte(100000).nullable(),
-    spentUsd: z.number().gte(0),
-    reservedUsd: z.number().gte(0),
-    monthlyTokenCap: z.int().gt(0).lte(100000000000).nullable(),
-    tokensUsed: z.int().gte(0).lte(9007199254740991),
-    tokensReserved: z.int().gte(0).lte(9007199254740991)
-});
-
-export const zSetMyMonthlyCapBody = z.object({
-    monthlyCapUsd: z.number().gt(0).lte(100000).nullable()
-});
-
-export const zSetMyMonthlyCapResponse = z.object({
-    monthlyCapUsd: z.number().gt(0).lte(100000).nullable(),
-    spentUsd: z.number().gte(0),
-    reservedUsd: z.number().gte(0),
-    monthlyTokenCap: z.int().gt(0).lte(100000000000).nullable(),
-    tokensUsed: z.int().gte(0).lte(9007199254740991),
-    tokensReserved: z.int().gte(0).lte(9007199254740991)
-});
-
-export const zSetMyMonthlyTokenCapBody = z.object({
-    monthlyTokenCap: z.int().gt(0).lte(100000000000).nullable()
-});
-
-export const zSetMyMonthlyTokenCapResponse = z.object({
-    monthlyCapUsd: z.number().gt(0).lte(100000).nullable(),
-    spentUsd: z.number().gte(0),
-    reservedUsd: z.number().gte(0),
-    monthlyTokenCap: z.int().gt(0).lte(100000000000).nullable(),
-    tokensUsed: z.int().gte(0).lte(9007199254740991),
-    tokensReserved: z.int().gte(0).lte(9007199254740991)
 });
 
 export const zListRunsQuery = z.object({

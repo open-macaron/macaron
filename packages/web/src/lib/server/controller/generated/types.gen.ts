@@ -94,11 +94,143 @@ export type GetMyUsageResponses = {
 
 export type GetMyUsageResponse = GetMyUsageResponses[keyof GetMyUsageResponses];
 
-export type DeleteMyLlmKeyData = {
+export type GetMyLlmKeysData = {
     body?: never;
     path?: never;
     query?: never;
-    url: '/v1/me/llm-key';
+    url: '/v1/me/llm-keys';
+};
+
+export type GetMyLlmKeysErrors = {
+    /**
+     * No valid session
+     */
+    401: unknown;
+};
+
+export type GetMyLlmKeysResponses = {
+    200: {
+        keys: Array<{
+            id: string;
+            name: string;
+            isDefault: boolean;
+            endpoint: {
+                id: string;
+                name: string;
+                baseUrl: string;
+                pricingNote: string | null;
+                enabled: boolean;
+            };
+            last4: string;
+            status: 'valid' | 'rejected';
+            targets: Array<string>;
+            month: {
+                monthlyCapUsd: number | null;
+                spentUsd: number;
+                reservedUsd: number;
+                monthlyTokenCap: number | null;
+                tokensUsed: number;
+                tokensReserved: number;
+            };
+            validatedAt: string;
+            createdAt: string;
+            updatedAt: string;
+        }>;
+        endpoints: Array<{
+            id: string;
+            name: string;
+            baseUrl: string;
+            pricingNote: string | null;
+        }>;
+        storage: boolean;
+        maxKeys: number;
+        freshUntil: string;
+    };
+};
+
+export type GetMyLlmKeysResponse = GetMyLlmKeysResponses[keyof GetMyLlmKeysResponses];
+
+export type AddMyLlmKeyData = {
+    body: {
+        name: string;
+        endpointId: string;
+        key: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/v1/me/llm-keys';
+};
+
+export type AddMyLlmKeyErrors = {
+    /**
+     * No valid session
+     */
+    401: unknown;
+    /**
+     * fresh_session_required: signed in over 10 minutes ago
+     */
+    403: unknown;
+    /**
+     * The endpoint refused the key or couldn't check it, the name is taken, or there are too many keys
+     */
+    409: {
+        error: string;
+        field: string;
+        message: string;
+    };
+    /**
+     * too_many_attempts: 5 attempts within the hour, or a save under way
+     */
+    429: unknown;
+    /**
+     * key_storage_unavailable: no key-encryption key on this deployment
+     */
+    503: unknown;
+};
+
+export type AddMyLlmKeyError = AddMyLlmKeyErrors[keyof AddMyLlmKeyErrors];
+
+export type AddMyLlmKeyResponses = {
+    201: {
+        key: {
+            id: string;
+            name: string;
+            isDefault: boolean;
+            endpoint: {
+                id: string;
+                name: string;
+                baseUrl: string;
+                pricingNote: string | null;
+                enabled: boolean;
+            };
+            last4: string;
+            status: 'valid' | 'rejected';
+            targets: Array<string>;
+            month: {
+                monthlyCapUsd: number | null;
+                spentUsd: number;
+                reservedUsd: number;
+                monthlyTokenCap: number | null;
+                tokensUsed: number;
+                tokensReserved: number;
+            };
+            validatedAt: string;
+            createdAt: string;
+            updatedAt: string;
+        };
+        missingModels: Array<string>;
+    };
+};
+
+export type AddMyLlmKeyResponse = AddMyLlmKeyResponses[keyof AddMyLlmKeyResponses];
+
+export type DeleteMyLlmKeyData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/v1/me/llm-keys/{id}';
 };
 
 export type DeleteMyLlmKeyErrors = {
@@ -110,71 +242,102 @@ export type DeleteMyLlmKeyErrors = {
      * fresh_session_required: signed in over 10 minutes ago
      */
     403: unknown;
+    /**
+     * Unknown key
+     */
+    409: {
+        error: string;
+        field: string;
+        message: string;
+    };
 };
+
+export type DeleteMyLlmKeyError = DeleteMyLlmKeyErrors[keyof DeleteMyLlmKeyErrors];
 
 export type DeleteMyLlmKeyResponses = {
     /**
-     * Deleted, or there was none
+     * Deleted
      */
     204: void;
 };
 
 export type DeleteMyLlmKeyResponse = DeleteMyLlmKeyResponses[keyof DeleteMyLlmKeyResponses];
 
-export type GetMyLlmKeyData = {
-    body?: never;
-    path?: never;
+export type UpdateMyLlmKeyData = {
+    body: {
+        name?: string;
+        isDefault?: true;
+        monthlyCapUsd?: number | null;
+        monthlyTokenCap?: number | null;
+    };
+    path: {
+        id: string;
+    };
     query?: never;
-    url: '/v1/me/llm-key';
+    url: '/v1/me/llm-keys/{id}';
 };
 
-export type GetMyLlmKeyErrors = {
+export type UpdateMyLlmKeyErrors = {
     /**
      * No valid session
      */
     401: unknown;
+    /**
+     * Unknown key, or the name is taken
+     */
+    409: {
+        error: string;
+        field: string;
+        message: string;
+    };
 };
 
-export type GetMyLlmKeyResponses = {
+export type UpdateMyLlmKeyError = UpdateMyLlmKeyErrors[keyof UpdateMyLlmKeyErrors];
+
+export type UpdateMyLlmKeyResponses = {
     200: {
-        key: {
-            endpoint: {
-                id: string;
-                name: string;
-                baseUrl: string;
-                pricingNote: string | null;
-                enabled: boolean;
-            };
-            last4: string;
-            status: 'valid' | 'rejected';
-            validatedAt: string;
-            createdAt: string;
-            updatedAt: string;
-        } | null;
-        endpoints: Array<{
+        id: string;
+        name: string;
+        isDefault: boolean;
+        endpoint: {
             id: string;
             name: string;
             baseUrl: string;
             pricingNote: string | null;
-        }>;
-        storage: boolean;
-        freshUntil: string;
+            enabled: boolean;
+        };
+        last4: string;
+        status: 'valid' | 'rejected';
+        targets: Array<string>;
+        month: {
+            monthlyCapUsd: number | null;
+            spentUsd: number;
+            reservedUsd: number;
+            monthlyTokenCap: number | null;
+            tokensUsed: number;
+            tokensReserved: number;
+        };
+        validatedAt: string;
+        createdAt: string;
+        updatedAt: string;
     };
 };
 
-export type GetMyLlmKeyResponse = GetMyLlmKeyResponses[keyof GetMyLlmKeyResponses];
+export type UpdateMyLlmKeyResponse = UpdateMyLlmKeyResponses[keyof UpdateMyLlmKeyResponses];
 
-export type SaveMyLlmKeyData = {
+export type ReplaceMyLlmKeyData = {
     body: {
         endpointId: string;
         key: string;
     };
-    path?: never;
+    path: {
+        id: string;
+    };
     query?: never;
-    url: '/v1/me/llm-key';
+    url: '/v1/me/llm-keys/{id}';
 };
 
-export type SaveMyLlmKeyErrors = {
+export type ReplaceMyLlmKeyErrors = {
     /**
      * No valid session
      */
@@ -184,7 +347,7 @@ export type SaveMyLlmKeyErrors = {
      */
     403: unknown;
     /**
-     * The endpoint refused the key or couldn't check it, or isn't available
+     * Unknown key, or the endpoint refused the key or couldn't check it
      */
     409: {
         error: string;
@@ -192,7 +355,7 @@ export type SaveMyLlmKeyErrors = {
         message: string;
     };
     /**
-     * too_many_attempts: 5 per hour
+     * too_many_attempts: 5 attempts within the hour, or a save under way
      */
     429: unknown;
     /**
@@ -201,11 +364,14 @@ export type SaveMyLlmKeyErrors = {
     503: unknown;
 };
 
-export type SaveMyLlmKeyError = SaveMyLlmKeyErrors[keyof SaveMyLlmKeyErrors];
+export type ReplaceMyLlmKeyError = ReplaceMyLlmKeyErrors[keyof ReplaceMyLlmKeyErrors];
 
-export type SaveMyLlmKeyResponses = {
+export type ReplaceMyLlmKeyResponses = {
     200: {
         key: {
+            id: string;
+            name: string;
+            isDefault: boolean;
             endpoint: {
                 id: string;
                 name: string;
@@ -215,6 +381,15 @@ export type SaveMyLlmKeyResponses = {
             };
             last4: string;
             status: 'valid' | 'rejected';
+            targets: Array<string>;
+            month: {
+                monthlyCapUsd: number | null;
+                spentUsd: number;
+                reservedUsd: number;
+                monthlyTokenCap: number | null;
+                tokensUsed: number;
+                tokensReserved: number;
+            };
             validatedAt: string;
             createdAt: string;
             updatedAt: string;
@@ -223,7 +398,68 @@ export type SaveMyLlmKeyResponses = {
     };
 };
 
-export type SaveMyLlmKeyResponse = SaveMyLlmKeyResponses[keyof SaveMyLlmKeyResponses];
+export type ReplaceMyLlmKeyResponse = ReplaceMyLlmKeyResponses[keyof ReplaceMyLlmKeyResponses];
+
+export type RemoveMyLlmKeyTargetData = {
+    body?: never;
+    path?: never;
+    query: {
+        target: string;
+    };
+    url: '/v1/me/llm-key-targets';
+};
+
+export type RemoveMyLlmKeyTargetErrors = {
+    /**
+     * No valid session
+     */
+    401: unknown;
+};
+
+export type RemoveMyLlmKeyTargetResponses = {
+    /**
+     * Removed, or not set
+     */
+    204: void;
+};
+
+export type RemoveMyLlmKeyTargetResponse = RemoveMyLlmKeyTargetResponses[keyof RemoveMyLlmKeyTargetResponses];
+
+export type SetMyLlmKeyTargetData = {
+    body: {
+        target: string;
+        keyId: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/v1/me/llm-key-targets';
+};
+
+export type SetMyLlmKeyTargetErrors = {
+    /**
+     * No valid session
+     */
+    401: unknown;
+    /**
+     * Unknown key, or too many targets
+     */
+    409: {
+        error: string;
+        field: string;
+        message: string;
+    };
+};
+
+export type SetMyLlmKeyTargetError = SetMyLlmKeyTargetErrors[keyof SetMyLlmKeyTargetErrors];
+
+export type SetMyLlmKeyTargetResponses = {
+    /**
+     * Set
+     */
+    204: void;
+};
+
+export type SetMyLlmKeyTargetResponse = SetMyLlmKeyTargetResponses[keyof SetMyLlmKeyTargetResponses];
 
 export type GetMyLlmKeyEventsData = {
     body?: never;
@@ -232,7 +468,7 @@ export type GetMyLlmKeyEventsData = {
         before?: string;
         limit?: number;
     };
-    url: '/v1/me/llm-key/events';
+    url: '/v1/me/llm-keys/events';
 };
 
 export type GetMyLlmKeyEventsErrors = {
@@ -248,6 +484,7 @@ export type GetMyLlmKeyEventsResponses = {
             id: string;
             kind: 'created' | 'replaced' | 'deleted' | 'used' | 'rejected' | 'unreachable';
             at: string;
+            keyName: string | null;
             endpointName: string | null;
             last4: string | null;
             thread: {
@@ -334,91 +571,6 @@ export type SetMyModelsResponses = {
 };
 
 export type SetMyModelsResponse = SetMyModelsResponses[keyof SetMyModelsResponses];
-
-export type GetMyMonthData = {
-    body?: never;
-    path?: never;
-    query?: never;
-    url: '/v1/me/month';
-};
-
-export type GetMyMonthErrors = {
-    /**
-     * No valid session
-     */
-    401: unknown;
-};
-
-export type GetMyMonthResponses = {
-    200: {
-        monthlyCapUsd: number | null;
-        spentUsd: number;
-        reservedUsd: number;
-        monthlyTokenCap: number | null;
-        tokensUsed: number;
-        tokensReserved: number;
-    };
-};
-
-export type GetMyMonthResponse = GetMyMonthResponses[keyof GetMyMonthResponses];
-
-export type SetMyMonthlyCapData = {
-    body: {
-        monthlyCapUsd: number | null;
-    };
-    path?: never;
-    query?: never;
-    url: '/v1/me/monthly-cap';
-};
-
-export type SetMyMonthlyCapErrors = {
-    /**
-     * No valid session
-     */
-    401: unknown;
-};
-
-export type SetMyMonthlyCapResponses = {
-    200: {
-        monthlyCapUsd: number | null;
-        spentUsd: number;
-        reservedUsd: number;
-        monthlyTokenCap: number | null;
-        tokensUsed: number;
-        tokensReserved: number;
-    };
-};
-
-export type SetMyMonthlyCapResponse = SetMyMonthlyCapResponses[keyof SetMyMonthlyCapResponses];
-
-export type SetMyMonthlyTokenCapData = {
-    body: {
-        monthlyTokenCap: number | null;
-    };
-    path?: never;
-    query?: never;
-    url: '/v1/me/monthly-token-cap';
-};
-
-export type SetMyMonthlyTokenCapErrors = {
-    /**
-     * No valid session
-     */
-    401: unknown;
-};
-
-export type SetMyMonthlyTokenCapResponses = {
-    200: {
-        monthlyCapUsd: number | null;
-        spentUsd: number;
-        reservedUsd: number;
-        monthlyTokenCap: number | null;
-        tokensUsed: number;
-        tokensReserved: number;
-    };
-};
-
-export type SetMyMonthlyTokenCapResponse = SetMyMonthlyTokenCapResponses[keyof SetMyMonthlyTokenCapResponses];
 
 export type ListRunsData = {
     body?: never;

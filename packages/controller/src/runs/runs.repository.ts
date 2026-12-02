@@ -37,6 +37,16 @@ export interface NewRun {
   readonly triggerGithubId: number | null;
   /** The account billed for the run. */
   readonly payerId: string;
+  /** The payer's key it is billed to, whose caps it counts against; null only in tests that need no key. */
+  readonly llmKeyId: string | null;
+}
+
+/** What a key was billed and used over a month, and what its runs in progress hold back. */
+export interface KeySpend {
+  readonly spent: UsdMicros;
+  readonly reserved: UsdMicros;
+  readonly tokensUsed: number;
+  readonly tokensReserved: number;
 }
 
 export interface Redemption {
@@ -107,6 +117,7 @@ export class RunsRepository {
           tokenLimit: run.tokenLimit ?? null,
           triggerGithubId: run.triggerGithubId,
           payerId: run.payerId,
+          llmKeyId: run.llmKeyId,
           loop: thread.loops,
         })
         .returning();
@@ -208,41 +219,49 @@ export class RunsRepository {
   }
 
 
-  /** What was billed to `payerId`'s key since `since`: settled runs only. */
-  async spentByPayerSince(payerId: string, since: Date): Promise<UsdMicros> {
-    const [row] = await this.db
-      .select({ total: sumMicros })
-      .from(ledger)
-      .innerJoin(runs, eq(ledger.runId, runs.id))
-      .where(and(eq(runs.payerId, payerId), gte(ledger.at, since)));
-    return row?.total ?? 0;
-  }
-
-  /** Tokens of the payer's settled runs on free models (those with a token ceiling) since `since`. */
-  async tokensByPayerSince(payerId: string, since: Date): Promise<number> {
-    const [row] = await this.db
-      .select({ total: sql<number>`coalesce(sum(${runs.tokensUsed}), 0)`.mapWith(Number) })
-      .from(runs)
-      .where(and(eq(runs.payerId, payerId), isNotNull(runs.tokenLimit), gte(runs.settledAt, since)));
-    return row?.total ?? 0;
-  }
-
-  /** Token ceilings of the payer's runs on free models not settled yet, as reservedMicros for dollars. */
-  async reservedTokens(payerId: string): Promise<number> {
-    const [row] = await this.db
-      .select({ total: sql<number>`coalesce(sum(${runs.tokenLimit}), 0)`.mapWith(Number) })
-      .from(runs)
-      .where(and(eq(runs.payerId, payerId), isNull(runs.settledAt)));
-    return row?.total ?? 0;
+  /**
+   * What each of the LLM keys `keyIds` was billed since `since` (settled runs), the limits of its
+   * runs not settled yet, the tokens of its settled runs on free models (those with a token
+   * ceiling) and the ceilings of those not settled yet. Three queries, whatever the number of keys.
+   */
+  async monthByKeys(keyIds: readonly string[], since: Date): Promise<ReadonlyMap<string, KeySpend>> {
+    const spend = new Map(keyIds.map((id): [string, KeySpend] => [id, { spent: 0, reserved: 0, tokensUsed: 0, tokensReserved: 0 }]));
+    if (keyIds.length === 0) return spend;
+    const total = (column: typeof runs.limitMicros | typeof runs.tokenLimit) => sql<number>`coalesce(sum(${column}), 0)`.mapWith(Number);
+    const [spent, reserved, tokens] = await Promise.all([
+      this.db
+        .select({ keyId: runs.llmKeyId, spent: sumMicros })
+        .from(ledger)
+        .innerJoin(runs, eq(ledger.runId, runs.id))
+        .where(and(inArray(runs.llmKeyId, [...keyIds]), gte(ledger.at, since)))
+        .groupBy(runs.llmKeyId),
+      this.db
+        .select({ keyId: runs.llmKeyId, reserved: total(runs.limitMicros), tokensReserved: total(runs.tokenLimit) })
+        .from(runs)
+        .where(and(inArray(runs.llmKeyId, [...keyIds]), isNull(runs.settledAt)))
+        .groupBy(runs.llmKeyId),
+      this.db
+        .select({ keyId: runs.llmKeyId, tokensUsed: total(runs.tokensUsed) })
+        .from(runs)
+        .where(and(inArray(runs.llmKeyId, [...keyIds]), isNotNull(runs.tokenLimit), gte(runs.settledAt, since)))
+        .groupBy(runs.llmKeyId),
+    ]);
+    const update = (keyId: string | null, change: Partial<KeySpend>): void => {
+      const current = keyId === null ? undefined : spend.get(keyId);
+      if (keyId !== null && current !== undefined) spend.set(keyId, { ...current, ...change });
+    };
+    for (const row of spent) update(row.keyId, { spent: row.spent });
+    for (const row of reserved) update(row.keyId, { reserved: row.reserved, tokensReserved: row.tokensReserved });
+    for (const row of tokens) update(row.keyId, { tokensUsed: row.tokensUsed });
+    return spend;
   }
 
   /** Limits of runs whose cost isn't settled yet: counted against caps so parallel runs can't overshoot. */
-  async reservedMicros(filter: { repo?: string; threadId?: string; payerId?: string }): Promise<UsdMicros> {
+  async reservedMicros(filter: { repo?: string; threadId?: string }): Promise<UsdMicros> {
     const where = and(
       isNull(runs.settledAt),
       filter.repo === undefined ? undefined : eq(threads.repo, filter.repo),
       filter.threadId === undefined ? undefined : eq(runs.threadId, filter.threadId),
-      filter.payerId === undefined ? undefined : eq(runs.payerId, filter.payerId),
     );
     const [row] = await this.db
       .select({ total: sql<number>`coalesce(sum(${runs.limitMicros}), 0)`.mapWith(Number) })

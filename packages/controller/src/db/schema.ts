@@ -9,6 +9,7 @@ import {
   jsonb,
   pgEnum,
   pgTable,
+  primaryKey,
   text,
   timestamp,
   uniqueIndex,
@@ -159,12 +160,14 @@ export const runs = pgTable(
     costMicros: usdMicros("cost_micros"),
     /** The tokens its key counted, read at settlement; null before this was recorded, or when Bifrost couldn't be read. */
     tokensUsed: bigint("tokens_used", { mode: "number" }),
-    /** The run's token ceiling, fixed at launch when its key could use a free model: reserved against its payer's token cap until settled. */
+    /** The run's token ceiling, fixed at launch when its key could use a free model: reserved against its key's token cap until settled. */
     tokenLimit: bigint("token_limit", { mode: "number" }),
     /** GitHub id of the user who asked for the run (retries and escalations keep it). Null for runs before this column existed. */
     triggerGithubId: bigint("trigger_github_id", { mode: "number" }),
     /** The account the run is billed to, on its own LLM key. Null for runs before users' keys. */
     payerId: text("payer_id").references(() => users.id, { onDelete: "set null" }),
+    /** The payer's key it is billed to, whose monthly caps it counts against. Null once that key is deleted, and for runs before users' keys. */
+    llmKeyId: uuid("llm_key_id").references(() => llmKeys.id, { onDelete: "set null" }),
     ghRunId: bigint("gh_run_id", { mode: "number" }),
     redeemedAt: timestamp("redeemed_at", { withTimezone: true }),
     finishedAt: timestamp("finished_at", { withTimezone: true }),
@@ -180,6 +183,7 @@ export const runs = pgTable(
     index("runs_status").on(table.status),
     index("runs_trigger_created").on(table.triggerGithubId, table.createdAt),
     index("runs_payer_created").on(table.payerId, table.createdAt),
+    index("runs_llm_key_created").on(table.llmKeyId, table.createdAt),
   ],
 );
 
@@ -237,9 +241,12 @@ export const users = pgTable("users", {
   role: userRole("role").notNull().default("user"),
   /** Granted by an admin: at invitation, then on the Users page. Never set through better-auth. */
   capabilities: capability("capabilities").array().notNull().default(sql`'{}'::capability[]`),
-  /** What the user's runs may cost each calendar month (UTC), on their key; null for no cap of their own. */
+  /**
+   * Unused since caps moved to each key (llm_keys): kept while a controller of the previous release
+   * may still read it during a rollout or a rollback, then dropped by a later migration (#259).
+   */
   monthlyCapMicros: usdMicros("monthly_cap_micros"),
-  /** The tokens the user's runs on free models may use each month; null for no cap. Existing users get the default too. */
+  /** Unused, as `monthlyCapMicros`. */
   monthlyTokenCap: bigint("monthly_token_cap", { mode: "number" }).default(DEFAULT_MONTHLY_TOKEN_CAP),
   /** The models the user picked for their runs, each one priced by the gateway; null for none. */
   modelPreferences: jsonb("model_preferences").$type<ModelPreference>(),
@@ -363,29 +370,64 @@ export const llmKeyStatus = pgEnum("llm_key_status", ["valid", "rejected"]);
 export const llmKeyEventKind = pgEnum("llm_key_event_kind", ["created", "replaced", "deleted", "used", "rejected", "unreachable"]);
 
 /**
- * One LLM key per user, sealed with AES-256-GCM under a key-encryption key that never reaches the
+ * Users' LLM keys, sealed with AES-256-GCM under a key-encryption key that never reaches the
  * database (LLM_KEK_DIR, src/keys/key-ring.ts). The additional data binds a ciphertext to its user
- * and endpoint: a row copied to another user or endpoint doesn't open.
+ * and endpoint: a row copied to another user or endpoint doesn't open. A user's default key pays
+ * for every repository their targets (llm_key_targets) don't name.
  */
-export const llmKeys = pgTable("llm_keys", {
-  userId: text("user_id")
-    .primaryKey()
-    .references(() => users.id, { onDelete: "cascade" }),
-  endpointId: uuid("endpoint_id")
-    .notNull()
-    .references(() => llmEndpoints.id, { onDelete: "restrict" }),
-  kekVersion: integer("kek_version").notNull(),
-  iv: bytea("iv").notNull(),
-  ciphertext: bytea("ciphertext").notNull(),
-  tag: bytea("tag").notNull(),
-  /** The key's last 4 characters, so its owner can tell which key it is. */
-  last4: text("last4").notNull(),
-  status: llmKeyStatus("status").notNull().default("valid"),
-  /** When the endpoint last accepted it. */
-  validatedAt: timestamp("validated_at", { withTimezone: true }).notNull(),
-  createdAt: createdAt(),
-  updatedAt: updatedAt(),
-});
+export const llmKeys = pgTable(
+  "llm_keys",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    isDefault: boolean("is_default").notNull().default(false),
+    endpointId: uuid("endpoint_id")
+      .notNull()
+      .references(() => llmEndpoints.id, { onDelete: "restrict" }),
+    kekVersion: integer("kek_version").notNull(),
+    iv: bytea("iv").notNull(),
+    ciphertext: bytea("ciphertext").notNull(),
+    tag: bytea("tag").notNull(),
+    /** The key's last 4 characters, so its owner can tell which key it is. */
+    last4: text("last4").notNull(),
+    status: llmKeyStatus("status").notNull().default("valid"),
+    /** When the endpoint last accepted it. */
+    validatedAt: timestamp("validated_at", { withTimezone: true }).notNull(),
+    /** What the runs billed to it may cost each calendar month (UTC); null for no cap. */
+    monthlyCapMicros: usdMicros("monthly_cap_micros"),
+    /** The tokens its runs on free models may use each month; null for no cap. */
+    monthlyTokenCap: bigint("monthly_token_cap", { mode: "number" }).default(DEFAULT_MONTHLY_TOKEN_CAP),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (table) => [
+    uniqueIndex("llm_keys_user_name").on(table.userId, table.name),
+    uniqueIndex("llm_keys_user_default").on(table.userId).where(sql`${table.isDefault}`),
+  ],
+);
+
+/**
+ * The organisations (`owner`) and repositories (`owner/name`, lowercase) a user's runs bill to
+ * another key than their default: a repository wins over its organisation. Deleting a key drops
+ * its targets, which fall back to the default.
+ */
+export const llmKeyTargets = pgTable(
+  "llm_key_targets",
+  {
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    target: text("target").notNull(),
+    keyId: uuid("key_id")
+      .notNull()
+      .references(() => llmKeys.id, { onDelete: "cascade" }),
+    createdAt: createdAt(),
+  },
+  (table) => [primaryKey({ columns: [table.userId, table.target] }), index("llm_key_targets_key").on(table.keyId)],
+);
 
 /** Append-only (a trigger refuses updates): the history of each user's key, never the key itself. */
 export const llmKeyEvents = pgTable(
@@ -398,6 +440,10 @@ export const llmKeyEvents = pgTable(
     kind: llmKeyEventKind("kind").notNull(),
     endpointId: uuid("endpoint_id").references(() => llmEndpoints.id, { onDelete: "restrict" }),
     runId: uuid("run_id").references(() => runs.id, { onDelete: "restrict" }),
+    /** No foreign key: the history outlives its keys, and an append-only row can't be set to null. */
+    keyId: uuid("key_id"),
+    /** The key's name then. */
+    keyName: text("key_name"),
     last4: text("last4"),
     detail: text("detail"),
     at: createdAt(),

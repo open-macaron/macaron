@@ -93,7 +93,7 @@ A listed repository merges global → `defaults` → `repos.<name>`; a repositor
 
 The controller works with the merged `RepoConfig` (`packages/contracts/src/config.ts`): the repository's `RepoSettings` (harness, model and per-mode models, fast model, `runsOn`, platforms, draft PRs, `compact` comments, timeout, environment, commands, contribution rules, budgets, review cost, caps) plus `repo`, `org`, `orgId`, `knowledge` (resolved: the org's login when unset), `fallback` and `bots`. Who may trigger the bot isn't in the configuration: it's an account of the web app, with the capabilities an administrator granted (DESIGN.md §7). An org file with a `users` list (the former way) is refused, and so is a leftover `projects/` file.
 
-**Every run is paid by whoever asked for it**, with their own LLM key, under the monthly cap they set (USER-KEYS.md): there is no org budget, since an org's spending is its users' money. What the configuration bounds is per repository and per thread (`caps`), whoever pays. The ledger records each row's org for reports (the `org` column; the migration moved rows from before orgs to their repository owner's org).
+**Every run is paid by whoever asked for it**, with their own LLM key, under the monthly caps they set on it (USER-KEYS.md): there is no org budget, since an org's spending is its users' money. What the configuration bounds is per repository and per thread (`caps`), whoever pays. The ledger records each row's org for reports (the `org` column; the migration moved rows from before orgs to their repository owner's org).
 
 **Who owns what:**
 - Each org folder's `OWNERS.yaml` gives its team its own folder: their approval merges it (`merge.yml` with `config-cli`, like knowledge). Adding or removing a repository entry is theirs, as long as it sets no reserved setting.
@@ -143,7 +143,7 @@ The platform team only reviews money and trust. Everything else is owned by the 
 |---|---|---|
 | **Reviewer attention** | The real bottleneck: humans review ~a few bot PRs per day per repo | WIP limit per repo (max open bot PRs, default 3). New `implement` requests queue with a visible position in the status comment |
 | Actions concurrency | Per org plan (e.g. 20 jobs; macOS lower). Windows jobs also start and set up more slowly (a Podman machine takes minutes) | Controller queue with global and per-org shares, fair scheduling across orgs, interactive (`triage`) before batch (`implement`) |
-| LLM spend (Bifrost) | Bounded by keys and budgets | Each user's monthly cap on their own key, per-repository and per-thread caps; the Router keeps chit-chat at ~$0.001 |
+| LLM spend (Bifrost) | Bounded by keys and budgets | Each user's monthly caps on their own keys, per-repository and per-thread caps; the Router keeps chit-chat at ~$0.001 |
 | GitHub API rate limits | 5,000 req/h per token | Conditional requests (304s are free), ETag caches, batched GraphQL for thread snapshots. About 50 calls per loop means roughly 100 loops/h per token before it matters |
 | Controller | One replica on OpenShift | Stateless besides Postgres; a second instance is possible because pg-boss and the migration lock coordinate through Postgres. Unlikely to be needed before ~1,000 loops/day |
 | One bot identity | All orgs share `macaron-bot` | Later, an org can bring its own identity (`<org>-bot`) with its own tokens; `RepoConfig` gains an `identity` field and the GitHub clients become per-identity |
