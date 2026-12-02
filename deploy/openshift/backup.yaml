@@ -55,13 +55,19 @@ spec:
                 - -ceu
                 - |
                   stamp="$(date -u +%Y%m%dT%H%M%SZ)"
+                  connection() { echo "host=macaron-postgres.$POD_NAMESPACE.svc dbname=$1 user=$1 sslmode=verify-full sslrootcert=/etc/service-ca/service-ca.crt"; }
                   for db in macaron bifrost; do
                     # Each database is dumped by its owner: no role reads both.
                     password_var="${db^^}_PASSWORD"
-                    PGPASSWORD="${!password_var}" pg_dump --format=custom --file="/backups/$db-$stamp.dump.partial" \
-                      "host=macaron-postgres.$POD_NAMESPACE.svc dbname=$db user=$db sslmode=verify-full sslrootcert=/etc/service-ca/service-ca.crt"
+                    PGPASSWORD="${!password_var}" pg_dump --format=custom --file="/backups/$db-$stamp.dump.partial" "$(connection "$db")"
                     mv "/backups/$db-$stamp.dump.partial" "/backups/$db-$stamp.dump"
-                    echo "$db-$stamp.dump: $(stat -c %s "/backups/$db-$stamp.dump") bytes"
+                    bytes="$(stat -c %s "/backups/$db-$stamp.dump")"
+                    echo "$db-$stamp.dump: $bytes bytes"
+                    # Recorded once the file is complete: a controller with migrations to apply starts
+                    # only after a recent one (MIGRATION_BACKUP_MAX_AGE_MINUTES).
+                    PGPASSWORD="$MACARON_PASSWORD" psql --no-psqlrc --quiet --set=ON_ERROR_STOP=1 \
+                      --set=database="$db" --set=file="$db-$stamp.dump" --set=bytes="$bytes" "$(connection macaron)" \
+                      <<< "INSERT INTO database_backups (database, file, bytes) VALUES (:'database', :'file', :'bytes');"
                   done
                   find /backups -name '*.dump' -mtime +30 -print -delete
                   find /backups -name '*.partial' -mmin +120 -print -delete

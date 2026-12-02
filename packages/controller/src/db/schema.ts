@@ -349,6 +349,23 @@ export const adminAudit = pgTable(
 );
 
 /**
+ * The database dumps the backup job took (deploy/openshift/backup.yaml), recorded once each dump
+ * file is complete. A controller with migrations to apply refuses to start without a recent one
+ * (MIGRATION_BACKUP_MAX_AGE_MINUTES), so no release migrates production without a backup.
+ */
+export const databaseBackups = pgTable(
+  "database_backups",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    database: text("database").notNull(),
+    file: text("file").notNull(),
+    bytes: bigint("bytes", { mode: "number" }).notNull(),
+    finishedAt: timestamp("finished_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index("database_backups_database_finished").on(table.database, table.finishedAt)],
+);
+
+/**
  * LLM endpoints an administrator approved: users' keys are only ever sent there. The base URL is
  * unique and never updated (no route changes it): disabling one and approving another is the only
  * way to move, so a saved key can't be redirected to a new host.

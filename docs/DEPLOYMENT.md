@@ -56,7 +56,7 @@ Until 2026-10-21 production ran on a Fedora VPS with rootful Podman quadlets. It
 | `postgres.yaml` | Red Hat's `rhel10/postgresql-18` as a single-replica StatefulSet on a `gp3-csi` volume. The cluster runs no Postgres operator: a test `PostgresCluster` was never reconciled |
 | `postgres/macaron.sh` | Start hook, run on every start: the `bifrost` role and database, `CONNECT` revoked from PUBLIC, `pg_hba` restricted to `hostssl … scram-sha-256` |
 | `postgres/macaron.conf` | TLS with the Service's serving certificate (issued and rotated by OpenShift's service CA), logs to stderr |
-| `backup.yaml` | Nightly `pg_dump` of both databases, each by its owner, to the `macaron-backups` volume, kept 30 days |
+| `backup.yaml` | Nightly `pg_dump` of both databases, each by its owner, to the `macaron-backups` volume, kept 30 days. Each completed dump is recorded in the `database_backups` table, which the controller checks before migrating (§5) |
 | `bifrost.yaml` | An initContainer renders `config.json` with `deploy/bifrost/render-config.sh` (`PG_SSL_MODE=require`; no provider and no LLM key: each run adds its payer's key). `Recreate`: never two instances charging the same keys |
 | `controller-imagestream.yaml` | `macaron-controller:latest`, following `ghcr.io/open-macaron/controller:latest` with a scheduled import (the cluster's interval, about 15 minutes), pulled from ghcr.io by digest. The controller Deployment's `image.openshift.io/triggers` annotation rolls it out on each new digest |
 | `web-imagestream.yaml`, `web.yaml` | The web app (`packages/web`) follows `ghcr.io/open-macaron/web:latest` the same way. It holds no credential and reaches only the controller's Service (`CONTROLLER_URL`). It trusts the router and the edge for the protocol and the client address (`PROTOCOL_HEADER`, `ADDRESS_HEADER`, `XFF_DEPTH=2`) |
@@ -116,6 +116,7 @@ The settings ConfigMap `macaron-settings` holds:
 - `RUNNER_REPO_ID` and `RUNNER_OWNER_ID`;
 - `CONFIG_URL` and `CONFIG_REPO_ID`: open-macaron/config's published snapshot (§6, "Configuration"). They default to `https://open-macaron.github.io/config/v1` and that repository's id, `1429850279`, and `deploy.sh` refuses to deploy without them;
 - with sign-in, `GITHUB_LOGIN_CLIENT_ID` and `MACARON_ADMIN_USER_IDS` (the GitHub ids who sign in without an invitation and hold every capability; kept unless given);
+- `MIGRATION_BACKUP_MAX_AGE_MINUTES`, kept unless given (`off` removes it): a controller release with migrations to apply starts only if the database was dumped within that many minutes (§5, "Releases with migrations"). Production sets `180`;
 - optionally `LLM_ENDPOINT_DEFAULTS`, the LLM endpoints approved when the controller starts, a JSON list kept unless given: `LLM_ENDPOINT_DEFAULTS='[{"name":"Anthropic API","baseUrl":"https://api.anthropic.com"}]'`. The controller adds a default whose base URL is missing and never updates one. A default whose host doesn't resolve to public addresses is logged and left out. Administrators approve and disable endpoints from the web app (Administration → Endpoints).
 
 **Sign-in** (the web app's users) is configured when `dev.env` has `GITHUB_LOGIN_CLIENT_ID` and `GITHUB_LOGIN_CLIENT_SECRET`; without them the controller runs as before, and the web app shows its sign-in page only. They come from an org GitHub App (`open-macaron` → Settings → Developer settings → GitHub Apps):
@@ -143,6 +144,19 @@ The script:
 5. Applies server-side and waits for every rollout. A Deployment that doesn't become ready is rolled back.
 
 Neither a configuration change nor a controller release is a deploy: the controller reloads open-macaron/config's snapshot when Pages publishes it, and the ImageStream picks up a release.
+
+**Releases with migrations.** A controller release migrates the database when its pod starts, without `deploy.sh`. So a backup is required first, and the controller enforces it.
+- **Rule:** with `MIGRATION_BACKUP_MAX_AGE_MINUTES` set, a new pod that finds migrations to apply (by name, as Drizzle applies them) checks `database_backups` for a dump of `macaron` within that many minutes.
+- **Without one:** the pod logs `BackupRequired` with the pending migrations and the command to run, then exits. With `maxUnavailable: 0`, the previous pod keeps serving, and the new pod starts once a dump exists.
+- **A fresh database** (no migration applied yet) is migrated without a backup: it has nothing to lose.
+- **Before merging a PR that carries a migration:**
+  1. Take the dump: `oc create job macaron-pg-dump-$(date -u +%Y%m%d%H%M%S) --from=cronjob/macaron-pg-dump`.
+  2. Check that it completed: `oc wait --for=condition=complete job/<name>`, then `oc logs job/<name>`.
+  3. Merge. `deploy.sh`'s pre-deploy dump counts too.
+- **Turning it on in a namespace, in this order:**
+  1. Release a controller that creates `database_backups`.
+  2. Run `deploy.sh`, so the backup job records its dumps. Before the table exists, the job's insert would fail.
+  3. Set `MIGRATION_BACKUP_MAX_AGE_MINUTES=180 provision-secrets.sh` and restart the controller.
 
 ## 6. Operations
 
