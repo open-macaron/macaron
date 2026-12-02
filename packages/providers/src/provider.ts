@@ -2,9 +2,10 @@ import type { ModelPrice, PricingDocument, ProviderId } from "@open-macaron/cont
 
 /**
  * One GET, as the controller makes it for a provider: to public addresses only, no redirect,
- * bounded in time and size. A provider never opens a connection of its own.
+ * bounded in time and size. A provider never opens a connection of its own. `maxBytes` raises the
+ * size bound for a large answer (a catalog), up to the controller's own ceiling.
  */
-export type HttpGet = (url: string, headers: Readonly<Record<string, string>>) => Promise<{ readonly status: number; readonly body: string }>;
+export type HttpGet = (url: string, headers: Readonly<Record<string, string>>, options?: { readonly maxBytes?: number }) => Promise<{ readonly status: number; readonly body: string }>;
 
 /** Why a GET didn't get an answer, in words for an administrator or a user. */
 export class FetchFailed extends Error {
@@ -23,7 +24,8 @@ export interface ProviderContext {
 
 /** What an endpoint said of a key, with nothing of the key or the endpoint's answer in it. */
 export type KeyCheck =
-  | { readonly outcome: "accepted"; readonly models: readonly string[] }
+  /** `models`: what the key may use, when the endpoint lists models per key. */
+  | { readonly outcome: "accepted"; readonly models?: readonly string[] }
   | { readonly outcome: "rejected"; readonly status: number }
   | { readonly outcome: "unreachable"; readonly reason: string };
 
