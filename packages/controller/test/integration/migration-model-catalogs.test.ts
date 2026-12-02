@@ -14,7 +14,7 @@ import { PINNED_PRICES } from "../support/live.ts";
 import { startPostgres } from "../support/postgres.ts";
 
 /** The migration under test: its seed was hand-written from deploy/bifrost/pricing.json. */
-const MIGRATION = "20261202104824_model_catalogs";
+const MIGRATION = "20261202112643_model_catalogs";
 
 /**
  * What the controller pushed to Bifrost for each model before catalogs (PriceList.fromFile, then

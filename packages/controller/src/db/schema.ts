@@ -458,7 +458,11 @@ export const llmModelPrices = pgTable(
   (table): PgTableExtraConfigValue[] => [
     uniqueIndex("llm_model_prices_model_id").on(table.modelId, table.id),
     index("llm_model_prices_model_at").on(table.modelId, table.at),
-    check("llm_model_prices_free_or_priced", sql`(${table.free} AND ${table.maxRunTokens} > 0 AND ${table.patch} IS NULL) OR (NOT ${table.free} AND ${table.patch} IS NOT NULL AND ${table.maxRunTokens} IS NULL)`),
+    // IS NOT NULL first: a check that evaluates to NULL passes.
+    check(
+      "llm_model_prices_free_or_priced",
+      sql`(${table.free} AND ${table.maxRunTokens} IS NOT NULL AND ${table.maxRunTokens} > 0 AND ${table.patch} IS NULL) OR (NOT ${table.free} AND ${table.patch} IS NOT NULL AND ${table.maxRunTokens} IS NULL)`,
+    ),
     check("llm_model_prices_feed_never_free", sql`NOT ${table.free} OR ${table.source} <> 'feed'`),
   ],
 );

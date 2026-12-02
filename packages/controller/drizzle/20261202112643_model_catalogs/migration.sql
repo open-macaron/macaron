@@ -23,7 +23,7 @@ CREATE TABLE "llm_model_prices" (
 	"max_run_tokens" bigint,
 	"patch" jsonb,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
-	CONSTRAINT "llm_model_prices_free_or_priced" CHECK (("free" AND "max_run_tokens" > 0 AND "patch" IS NULL) OR (NOT "free" AND "patch" IS NOT NULL AND "max_run_tokens" IS NULL)),
+	CONSTRAINT "llm_model_prices_free_or_priced" CHECK (("free" AND "max_run_tokens" IS NOT NULL AND "max_run_tokens" > 0 AND "patch" IS NULL) OR (NOT "free" AND "patch" IS NOT NULL AND "max_run_tokens" IS NULL)),
 	CONSTRAINT "llm_model_prices_feed_never_free" CHECK (NOT "free" OR "source" <> 'feed')
 );
 --> statement-breakpoint

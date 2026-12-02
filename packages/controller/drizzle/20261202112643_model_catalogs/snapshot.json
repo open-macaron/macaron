@@ -2,7 +2,7 @@
   "type": "diff",
   "version": "10",
   "dialect": "postgres",
-  "id": "d0fcab41-e8cc-468d-9661-9cbec2c39713",
+  "id": "8616871d-a094-4282-b079-f8fe380f259a",
   "prevIds": [
     "c84e0418-1155-40fc-b3b9-3286d72bb810"
   ],
@@ -1292,7 +1292,7 @@
         "schema": "public",
         "table": "llm_model_prices",
         "name": "llm_model_prices_free_or_priced",
-        "value": "(\"free\" AND \"max_run_tokens\" > 0 AND \"patch\" IS NULL) OR (NOT \"free\" AND \"patch\" IS NOT NULL AND \"max_run_tokens\" IS NULL)",
+        "value": "(\"free\" AND \"max_run_tokens\" IS NOT NULL AND \"max_run_tokens\" > 0 AND \"patch\" IS NULL) OR (NOT \"free\" AND \"patch\" IS NOT NULL AND \"max_run_tokens\" IS NULL)",
         "entityType": "checks"
       }
     },
