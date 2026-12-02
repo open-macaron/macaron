@@ -1,5 +1,16 @@
 # @open-macaron/providers
 
+## 0.2.0
+
+### Minor Changes
+
+- 69e2bba: OpenRouter as an endpoint provider: an administrator approves it with a name, its models and prices come from OpenRouter's public catalog (synced daily or on demand, per-token prices only, above a floor), and runs use slash-free names aliased to OpenRouter's ids. Bifrost's price overrides now match the upstream model id, endpoints are unique per provider and base URL, and comments show model names as runs send them.
+
+### Patch Changes
+
+- Updated dependencies [69e2bba]
+  - @open-macaron/contracts@0.26.0
+
 ## 0.1.1
 
 ### Patch Changes
