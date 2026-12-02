@@ -1,5 +1,12 @@
 # @open-macaron/controller
 
+## 0.31.1
+
+### Patch Changes
+
+- Updated dependencies [64cc373]
+  - @open-macaron/providers@0.2.1
+
 ## 0.31.0
 
 ### Minor Changes
