@@ -24,7 +24,7 @@ Only people with an account of the macaron web app can trigger the bot. Anyone e
 
 1. **Ask for an invitation:** [open an issue](https://github.com/open-macaron/macaron/issues/new) on open-macaron/macaron, or ask the platform team. Say which commands you need: an administrator grants each account its capabilities (triage, plan, implement, reproduce, verify, review, remember). The invitation includes the app's address.
 2. **Sign in with GitHub.** At your first visit, the app walks you through the bot, the commands you may use, and your key.
-3. **Save your LLM key** on one of the endpoints the administrators approved. The key is write-only: it's sealed, never shown again, and handed to the gateway for one run at a time. You may save several (work, personal): your default pays everywhere, unless you set another key for an organisation or a repository. You can set a monthly cap in dollars on each. Runs on free models are bounded by a monthly token cap instead, 500M tokens by default. You can also pick which models your runs use. Details: [USER-KEYS.md](USER-KEYS.md).
+3. **Save your LLM key** on one of the endpoints the administrators approved. The key is write-only: it's sealed, never shown again, and handed to the gateway for one run at a time. You may save several (work, personal): your default pays everywhere, unless you set another key for an organisation or a repository. You can set a monthly cap in dollars on each. Runs on free models are bounded by a monthly token cap instead, 500M tokens by default. You can also pick which models each key's runs use, among what its endpoint offers. Details: [USER-KEYS.md](USER-KEYS.md).
 
 Without a saved key, the bot refuses your requests, with a link to the key page.
 
