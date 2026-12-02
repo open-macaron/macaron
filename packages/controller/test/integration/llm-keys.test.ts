@@ -1,8 +1,9 @@
 import type { StartedPostgreSqlContainer } from "@testcontainers/postgresql";
-import { Capability, Ticket } from "@open-macaron/contracts";
+import { Capability, DEFAULT_MONTHLY_TOKEN_CAP, Ticket } from "@open-macaron/contracts";
 import { eq, sql } from "drizzle-orm";
 import { Logger } from "@nestjs/common";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { MonthlyCapService } from "../../src/accounts/monthly-cap.service.ts";
 import type { SessionUser } from "../../src/accounts/sessions.service.ts";
 import { FieldRefused, FreshSessionRequired, KeyStorageUnavailable, TooManyAttempts } from "../../src/common/errors.ts";
 import { connectAndMigrate, type Db } from "../../src/db/db.module.ts";
@@ -10,7 +11,7 @@ import { llmEndpoints, llmKeyEvents, llmKeys, users } from "../../src/db/schema.
 import type { ProbeResult } from "../../src/keys/key-check.ts";
 import { KeyRing, keyAad, SealBroken } from "../../src/keys/key-ring.ts";
 import { KeyRotation } from "../../src/keys/key-rotation.ts";
-import { LlmKeysService } from "../../src/keys/llm-keys.service.ts";
+import { type ChosenKey, LlmKeysService } from "../../src/keys/llm-keys.service.ts";
 import { RunsRepository } from "../../src/runs/runs.repository.ts";
 import { FakeClock } from "../support/fakes.ts";
 import { runContext } from "../support/fixtures.ts";
@@ -49,12 +50,17 @@ let disabledEndpointId = "";
 /** The service, a second later than the last call: each event gets its own time. */
 function keys(ring: KeyRing = v1): LlmKeysService {
   clock.advance(1000);
-  return new LlmKeysService(db, ring, probe, resolve, models, clock);
+  return new LlmKeysService(db, ring, probe, resolve, models, new MonthlyCapService(db, new RunsRepository(db), clock), clock);
 }
 
 /** A deployment without LLM_KEK_DIR. */
 function withoutStorage(): LlmKeysService {
-  return new LlmKeysService(db, undefined, probe, resolve, models, clock);
+  return new LlmKeysService(db, undefined, probe, resolve, models, new MonthlyCapService(db, new RunsRepository(db), clock), clock);
+}
+
+/** The service with another endpoint behind every probe. */
+function probing(answer: ProbeResult): LlmKeysService {
+  return new LlmKeysService(db, v1, () => Promise.resolve(answer), resolve, models, new MonthlyCapService(db, new RunsRepository(db), clock), clock);
 }
 
 function signedIn(id: string, minutesAgo = 1): SessionUser {
@@ -68,6 +74,13 @@ async function rejection(promise: Promise<unknown>): Promise<unknown> {
     return error;
   }
   throw new Error("expected a rejection");
+}
+
+/** The id of `user`'s key named `name`. */
+async function idOf(user: string, name: string): Promise<string> {
+  const key = (await keys().mine(signedIn(user))).keys.find((candidate) => candidate.name === name);
+  if (key === undefined) throw new Error(`no key ${name}`);
+  return key.id;
 }
 
 beforeAll(async () => {
@@ -97,39 +110,40 @@ afterAll(async () => {
 
 describe("LlmKeysService", () => {
   it("refuses to store anything without a key ring", async () => {
-    expect(await rejection(withoutStorage().save(signedIn("user-a"), { endpointId, key: GOOD }))).toBeInstanceOf(KeyStorageUnavailable);
+    expect(await rejection(withoutStorage().add(signedIn("user-a"), { name: "Work", endpointId, key: GOOD }))).toBeInstanceOf(KeyStorageUnavailable);
     expect((await withoutStorage().mine(signedIn("user-a"))).storage).toBe(false);
   });
 
   it("needs a sign-in younger than 10 minutes to save or delete", async () => {
-    expect(await rejection(keys().save(signedIn("user-a", 11), { endpointId, key: GOOD }))).toBeInstanceOf(FreshSessionRequired);
-    expect(await rejection(keys().remove(signedIn("user-a", 11)))).toBeInstanceOf(FreshSessionRequired);
+    expect(await rejection(keys().add(signedIn("user-a", 11), { name: "Work", endpointId, key: GOOD }))).toBeInstanceOf(FreshSessionRequired);
+    expect(await rejection(keys().remove(signedIn("user-a", 11), "0a8c5f8e-7a51-4c8e-9a4e-3f1d2b6c7d8e"))).toBeInstanceOf(FreshSessionRequired);
   });
 
   it("refuses a disabled endpoint, and one whose host now resolves to a private address", async () => {
-    const disabled = await rejection(keys().save(signedIn("user-a"), { endpointId: disabledEndpointId, key: GOOD }));
+    const disabled = await rejection(keys().add(signedIn("user-a"), { name: "Work", endpointId: disabledEndpointId, key: GOOD }));
     expect(disabled).toBeInstanceOf(FieldRefused);
-    const moved = await rejection(keys().save(signedIn("user-a"), { endpointId: privateEndpointId, key: GOOD }));
+    const moved = await rejection(keys().add(signedIn("user-a"), { name: "Work", endpointId: privateEndpointId, key: GOOD }));
     expect(moved).toMatchObject({ field: "endpointId" });
     expect(String(moved)).toMatch(/private or reserved/);
   });
 
   it("records a key the endpoint refuses or can't check, and stores nothing", async () => {
-    const refused = await rejection(keys().save(signedIn("user-a"), { endpointId, key: "sk-ant-wrong-000000000000abcd" }));
+    const refused = await rejection(keys().add(signedIn("user-a"), { name: "Work", endpointId, key: "sk-ant-wrong-000000000000abcd" }));
     expect(refused).toMatchObject({ field: "key" });
     expect(String(refused)).toMatch(/refused this key \(HTTP 401\)/);
-    expect(String(await rejection(keys().save(signedIn("user-a"), { endpointId, key: "sk-ant-down-0000000000000000" })))).toMatch(/no answer within 10 seconds/);
+    expect(String(await rejection(keys().add(signedIn("user-a"), { name: "Work", endpointId, key: "sk-ant-down-0000000000000000" })))).toMatch(/no answer within 10 seconds/);
     expect(await db.select().from(llmKeys).where(eq(llmKeys.userId, "user-a"))).toEqual([]);
     const history = await keys().events("user-a", 10, undefined);
-    expect(history.events.map((event) => [event.kind, event.last4, event.detail])).toEqual([
-      ["unreachable", "0000", "no answer within 10 seconds"],
-      ["rejected", "abcd", "HTTP 401"],
+    expect(history.events.map((event) => [event.kind, event.keyName, event.last4, event.detail])).toEqual([
+      ["unreachable", "Work", "0000", "no answer within 10 seconds"],
+      ["rejected", "Work", "abcd", "HTTP 401"],
     ]);
   });
 
-  it("seals an accepted key, shows only its last 4 characters, and names the models the endpoint lacks", async () => {
-    const saved = await keys().save(signedIn("user-a"), { endpointId, key: GOOD });
-    expect(saved.key).toMatchObject({ last4: "1234", status: "valid", endpoint: { id: endpointId, name: "Anthropic API", enabled: true } });
+  it("seals an accepted key, shows only its last 4 characters, makes the first the default, and names the models the endpoint lacks", async () => {
+    const saved = await keys().add(signedIn("user-a"), { name: "Work", endpointId, key: GOOD });
+    expect(saved.key).toMatchObject({ name: "Work", isDefault: true, last4: "1234", status: "valid", targets: [], endpoint: { id: endpointId, name: "Anthropic API", enabled: true } });
+    expect(saved.key.month).toEqual({ monthlyCapUsd: null, spentUsd: 0, reservedUsd: 0, monthlyTokenCap: DEFAULT_MONTHLY_TOKEN_CAP, tokensUsed: 0, tokensReserved: 0 });
     expect(saved.missingModels).toEqual(["claude-opus-5-5"]);
     expect(JSON.stringify(await keys().mine(signedIn("user-a")))).not.toContain(GOOD);
 
@@ -147,42 +161,62 @@ describe("LlmKeysService", () => {
     expect(() => v1.open(row, keyAad("user-b", endpointId))).toThrow(SealBroken);
   });
 
-  it("replaces a key, saying which one it replaced", async () => {
-    const saved = await keys().save(signedIn("user-a"), { endpointId, key: OTHER });
-    expect(saved.key.last4).toBe("5678");
+  it("adds a second key that isn't the default, under a name of its own", async () => {
+    expect(await rejection(keys().add(signedIn("user-a"), { name: "Work", endpointId, key: OTHER }))).toMatchObject({ field: "name" });
+    const saved = await keys().add(signedIn("user-a"), { name: "Personal", endpointId, key: OTHER });
+    expect(saved.key).toMatchObject({ name: "Personal", isDefault: false, last4: "5678" });
+    // The default first, then by name.
+    expect((await keys().mine(signedIn("user-a"))).keys.map((key) => [key.name, key.isDefault])).toEqual([
+      ["Work", true],
+      ["Personal", false],
+    ]);
+  });
+
+  it("replaces a key's secret, keeping its name and default, saying which one it replaced", async () => {
+    const work = await idOf("user-a", "Work");
+    const saved = await keys().replace(signedIn("user-a"), work, { endpointId, key: OTHER });
+    expect(saved.key).toMatchObject({ id: work, name: "Work", isDefault: true, last4: "5678" });
     const [latest] = (await keys().events("user-a", 1, undefined)).events;
-    expect(latest).toMatchObject({ kind: "replaced", last4: "5678", detail: "replaces the key ending in 1234", endpointName: "Anthropic API" });
+    expect(latest).toMatchObject({ kind: "replaced", keyName: "Work", last4: "5678", detail: "replaces the key ending in 1234", endpointName: "Anthropic API" });
+    // Another user's key is unknown here.
+    expect(await rejection(keys().replace(signedIn("user-b"), work, { endpointId, key: OTHER }))).toMatchObject({ field: "id" });
   });
 
   it("allows 5 attempts per hour, whatever their outcome", async () => {
-    // user-a has made 4 attempts above (2 refused, 2 saved).
-    await keys().save(signedIn("user-a"), { endpointId, key: GOOD });
-    expect(await rejection(keys().save(signedIn("user-a"), { endpointId, key: GOOD }))).toBeInstanceOf(TooManyAttempts);
+    // user-a has made 5 attempts above (2 refused, 3 saved; a taken name never reaches the endpoint).
+    expect(await rejection(keys().add(signedIn("user-a"), { name: "Spare", endpointId, key: GOOD }))).toBeInstanceOf(TooManyAttempts);
     // One save at a time per user: a concurrent one is refused before it reaches the endpoint.
     const service = keys();
-    const concurrent = await Promise.allSettled([1, 2, 3].map(() => service.save(signedIn("user-b"), { endpointId, key: "sk-ant-wrong-0000000000000000" })));
+    const concurrent = await Promise.allSettled([1, 2, 3].map(() => service.add(signedIn("user-b"), { name: "Work", endpointId, key: "sk-ant-wrong-0000000000000000" })));
     const reasons = concurrent.map((result): unknown => (result.status === "rejected" ? result.reason : undefined));
     expect(reasons.filter((reason) => reason instanceof TooManyAttempts)).toHaveLength(2);
     expect(reasons.filter((reason) => reason instanceof FieldRefused)).toHaveLength(1);
     clock.advance(61 * 60_000);
-    expect((await keys().save(signedIn("user-a"), { endpointId, key: OTHER })).key.last4).toBe("5678");
+  });
+
+  it("renames a key, makes another the default, and sets its caps", async () => {
+    const personal = await idOf("user-a", "Personal");
+    expect(await rejection(keys().update(signedIn("user-a"), personal, { name: "Work" }))).toMatchObject({ field: "name" });
+    const updated = await keys().update(signedIn("user-a"), personal, { name: "Mine", isDefault: true, monthlyCapUsd: 12.5, monthlyTokenCap: null });
+    expect(updated).toMatchObject({ name: "Mine", isDefault: true, month: { monthlyCapUsd: 12.5, monthlyTokenCap: null } });
+    expect((await keys().mine(signedIn("user-a"))).keys.map((key) => [key.name, key.isDefault])).toEqual([
+      ["Mine", true],
+      ["Work", false],
+    ]);
+    // Fields left out stay.
+    expect(await keys().update(signedIn("user-a"), personal, { monthlyCapUsd: null })).toMatchObject({ name: "Mine", isDefault: true, month: { monthlyCapUsd: null, monthlyTokenCap: null } });
+    expect(await rejection(keys().update(signedIn("user-b"), personal, { name: "Stolen" }))).toMatchObject({ field: "id" });
+    await keys().update(signedIn("user-a"), await idOf("user-a", "Work"), { isDefault: true });
+    await keys().update(signedIn("user-a"), personal, { name: "Personal" });
   });
 
   it("pages the history, newest first", async () => {
-    const first = await keys().events("user-a", 4, undefined);
-    expect(first.events).toHaveLength(4);
+    const first = await keys().events("user-a", 3, undefined);
+    expect(first.events).toHaveLength(3);
     expect(first.nextCursor).not.toBeNull();
-    const second = await keys().events("user-a", 4, first.nextCursor ?? undefined);
+    const second = await keys().events("user-a", 3, first.nextCursor ?? undefined);
     expect(second.events.map((event) => event.kind)).toEqual(["unreachable", "rejected"]);
     expect(second.nextCursor).toBeNull();
-  });
-
-  it("deletes a key, keeping its history; deleting none is a no-op", async () => {
-    await keys().remove(signedIn("user-a"));
-    expect((await keys().mine(signedIn("user-a"))).key).toBeNull();
-    expect((await keys().events("user-a", 1, undefined)).events[0]).toMatchObject({ kind: "deleted", last4: "5678" });
-    await keys().remove(signedIn("user-a"));
-    expect((await keys().events("user-a", 1, undefined)).events[0]?.kind).toBe("deleted");
   });
 
   it("keeps the history append-only; it goes only with its user", async () => {
@@ -196,20 +230,74 @@ describe("LlmKeysService", () => {
   });
 });
 
-describe("LlmKeysService at a run's start", () => {
+describe("LlmKeysService's targets", () => {
   const SETTINGS = "https://macaron.example.test/settings/key";
 
-  it("refuses an account without a key, pointing at the key page", async () => {
-    expect(await keys().upstreamFor("user-b", SETTINGS)).toEqual({ refusal: expect.stringContaining(`there's none saved for this account: save one on macaron (${SETTINGS})`) });
+  it("bills an organisation or a repository to another key; the repository wins, whatever its case", async () => {
+    const [work, personal] = [await idOf("user-a", "Work"), await idOf("user-a", "Personal")];
+    await keys().setTarget(signedIn("user-a"), { target: "podman-desktop", keyId: personal });
+    await keys().setTarget(signedIn("user-a"), { target: "podman-desktop/extension-bootc", keyId: work });
+    await keys().setTarget(signedIn("user-a"), { target: "axel7083/sandbox", keyId: personal });
+    expect((await keys().mine(signedIn("user-a"))).keys.map((key) => [key.name, key.targets])).toEqual([
+      ["Work", ["podman-desktop/extension-bootc"]],
+      ["Personal", ["axel7083/sandbox", "podman-desktop"]],
+    ]);
+    expect(await keys().keyFor("user-a", "podman-desktop/podman-desktop", SETTINGS)).toEqual({ key: { id: personal, name: "Personal" } });
+    expect(await keys().keyFor("user-a", "Podman-Desktop/Extension-Bootc", SETTINGS)).toEqual({ key: { id: work, name: "Work" } });
+    expect(await keys().keyFor("user-a", "AXEL7083/sandbox", SETTINGS)).toEqual({ key: { id: personal, name: "Personal" } });
+    expect(await keys().keyFor("user-a", "containers/podman", SETTINGS)).toEqual({ key: { id: work, name: "Work" } });
+    // Setting it again moves it.
+    await keys().setTarget(signedIn("user-a"), { target: "axel7083/sandbox", keyId: work });
+    expect(await keys().keyFor("user-a", "axel7083/sandbox", SETTINGS)).toEqual({ key: { id: work, name: "Work" } });
+    await keys().removeTarget(signedIn("user-a"), "axel7083/sandbox");
+    await keys().removeTarget(signedIn("user-a"), "axel7083/sandbox");
+    expect((await keys().mine(signedIn("user-a"))).keys.flatMap((key) => key.targets)).toEqual(["podman-desktop/extension-bootc", "podman-desktop"]);
   });
 
-  it("gives the payer's endpoint and key, checked with the endpoint first", async () => {
-    await keys().save(signedIn("user-b"), { endpointId, key: OTHER });
+  it("never names another user's key", async () => {
+    expect(await rejection(keys().setTarget(signedIn("user-b"), { target: "podman-desktop", keyId: await idOf("user-a", "Work") }))).toMatchObject({ field: "keyId" });
+  });
+
+  it("refuses an account without a key, pointing at the key page", async () => {
+    expect(await keys().keyFor("user-b", "podman-desktop/podman-desktop", SETTINGS)).toEqual({ refusal: expect.stringContaining(`there's none saved for this account: save one on macaron (${SETTINGS})`) });
+  });
+
+  it("falls back to the default when a key is deleted, saying so in the history", async () => {
+    const personal = await idOf("user-a", "Personal");
+    await keys().remove(signedIn("user-a"), personal);
+    expect((await keys().mine(signedIn("user-a"))).keys.map((key) => [key.name, key.targets])).toEqual([["Work", ["podman-desktop/extension-bootc"]]]);
+    expect((await keys().events("user-a", 1, undefined)).events[0]).toMatchObject({ kind: "deleted", keyName: "Personal", last4: "5678", detail: "podman-desktop fall back to the default key" });
+    expect(await keys().keyFor("user-a", "podman-desktop/podman-desktop", SETTINGS)).toMatchObject({ key: { name: "Work" } });
+    expect(await rejection(keys().remove(signedIn("user-a"), personal))).toMatchObject({ field: "id" });
+  });
+
+  it("refuses runs on what no key names once the default is gone", async () => {
+    await keys().add(signedIn("user-a"), { name: "Bootc", endpointId, key: GOOD });
+    await keys().setTarget(signedIn("user-a"), { target: "podman-desktop/extension-bootc", keyId: await idOf("user-a", "Bootc") });
+    await keys().remove(signedIn("user-a"), await idOf("user-a", "Work"));
+    expect((await keys().events("user-a", 1, undefined)).events[0]).toMatchObject({ kind: "deleted", keyName: "Work", detail: "it was the default key" });
+    expect(await keys().keyFor("user-a", "podman-desktop/extension-bootc", SETTINGS)).toMatchObject({ key: { name: "Bootc" } });
+    expect(await keys().keyFor("user-a", "containers/podman", SETTINGS)).toEqual({
+      refusal: `this account has no default LLM key, and none of its keys is set for containers/podman: make one the default, or set one for containers/podman (${SETTINGS})`,
+    });
+  });
+});
+
+describe("LlmKeysService at a run's start", () => {
+  const SETTINGS = "https://macaron.example.test/settings/key";
+  let chosen: ChosenKey = { id: "", name: "" };
+
+  it("gives the endpoint and secret of the key chosen, checked with the endpoint first", async () => {
+    await keys().add(signedIn("user-b"), { name: "Bob's", endpointId, key: OTHER });
+    const picked = await keys().keyFor("user-b", "org-x/repo-a", SETTINGS);
+    if (!("key" in picked)) throw new Error("no key");
+    chosen = picked.key;
     const before = clock.now();
-    const resolved = await keys().upstreamFor("user-b", SETTINGS);
-    expect(resolved).toEqual({ upstream: { endpointId, baseUrl: "https://api.anthropic.example", key: OTHER, last4: "5678" } });
+    expect(await keys().upstreamFor("user-b", chosen, SETTINGS)).toEqual({ upstream: { endpointId, baseUrl: "https://api.anthropic.example", key: OTHER, last4: "5678" } });
     const [row] = await db.select().from(llmKeys).where(eq(llmKeys.userId, "user-b"));
     expect(row?.validatedAt.getTime()).toBeGreaterThan(before.getTime());
+    // Never another user's key, whatever id is asked for.
+    expect(await keys().upstreamFor("user-a", chosen, SETTINGS)).toEqual({ refusal: expect.stringContaining("was deleted meanwhile") });
   });
 
   it("records the run in the key's history, with its thread", async () => {
@@ -227,35 +315,34 @@ describe("LlmKeysService at a run's start", () => {
       limitMicros: 500_000,
       triggerGithubId: 12,
       payerId: "user-b",
+      llmKeyId: chosen.id,
     });
-    await keys().recordUse("user-b", run.id, endpointId, "5678");
+    await keys().recordUse("user-b", run.id, chosen, { endpointId, last4: "5678" });
     const [latest] = (await keys().events("user-b", 1, undefined)).events;
-    expect(latest).toMatchObject({ kind: "used", last4: "5678", thread: { repo: "org-x/repo-a", number: 77, kind: "pull" } });
+    expect(latest).toMatchObject({ kind: "used", keyName: "Bob's", last4: "5678", thread: { repo: "org-x/repo-a", number: 77, kind: "pull" } });
+    expect((await keys().mine(signedIn("user-b"))).keys[0]?.month.reservedUsd).toBe(0.5);
   });
 
   it("marks a key the endpoint now refuses, and refuses the run", async () => {
-    // The endpoint revoked it: the probe answers 401 for it from now on.
-    await db.update(llmKeys).set({ last4: "9999" }).where(eq(llmKeys.userId, "user-b"));
-    const revoked = new LlmKeysService(db, v1, () => Promise.resolve({ outcome: "rejected", status: 401 }), resolve, models, clock);
-    expect(await revoked.upstreamFor("user-b", SETTINGS)).toEqual({ refusal: expect.stringContaining("refused this account's LLM key (HTTP 401)") });
-    expect((await keys().mine(signedIn("user-b"))).key?.status).toBe("rejected");
-    expect((await keys().events("user-b", 1, undefined)).events[0]).toMatchObject({ kind: "rejected", detail: "HTTP 401 before a run" });
+    await db.update(llmKeys).set({ last4: "9999" }).where(eq(llmKeys.id, chosen.id));
+    expect(await probing({ outcome: "rejected", status: 401 }).upstreamFor("user-b", chosen, SETTINGS)).toEqual({ refusal: expect.stringContaining(`refused this account's LLM key "Bob's" (HTTP 401)`) });
+    expect((await keys().mine(signedIn("user-b"))).keys[0]?.status).toBe("rejected");
+    expect((await keys().events("user-b", 1, undefined)).events[0]).toMatchObject({ kind: "rejected", keyName: "Bob's", detail: "HTTP 401 before a run" });
     // Until it's saved again, no run asks the endpoint.
-    expect(await keys().upstreamFor("user-b", SETTINGS)).toEqual({ refusal: expect.stringContaining("save it again, or another one") });
+    expect(await keys().upstreamFor("user-b", chosen, SETTINGS)).toEqual({ refusal: expect.stringContaining("save it again, or another one") });
   });
 
   it("refuses without marking when the endpoint can't be reached, and when its endpoint is disabled", async () => {
-    await db.update(llmKeys).set({ status: "valid" }).where(eq(llmKeys.userId, "user-b"));
-    const down = new LlmKeysService(db, v1, () => Promise.resolve({ outcome: "unreachable", reason: "no answer within 10 seconds" }), resolve, models, clock);
-    expect(await down.upstreamFor("user-b", SETTINGS)).toEqual({ refusal: expect.stringContaining("couldn't be reached") });
-    expect((await keys().mine(signedIn("user-b"))).key?.status).toBe("valid");
+    await db.update(llmKeys).set({ status: "valid" }).where(eq(llmKeys.id, chosen.id));
+    expect(await probing({ outcome: "unreachable", reason: "no answer within 10 seconds" }).upstreamFor("user-b", chosen, SETTINGS)).toEqual({ refusal: expect.stringContaining("couldn't be reached") });
+    expect((await keys().mine(signedIn("user-b"))).keys[0]?.status).toBe("valid");
     await db.update(llmEndpoints).set({ enabled: false }).where(eq(llmEndpoints.id, endpointId));
-    expect(await keys().upstreamFor("user-b", SETTINGS)).toEqual({ refusal: expect.stringContaining("which an administrator disabled") });
+    expect(await keys().upstreamFor("user-b", chosen, SETTINGS)).toEqual({ refusal: expect.stringContaining("which an administrator disabled") });
     await db.update(llmEndpoints).set({ enabled: true }).where(eq(llmEndpoints.id, endpointId));
   });
 
   it("refuses a key it can't read rather than failing the run later", async () => {
-    expect(await withoutStorage().upstreamFor("user-b", SETTINGS)).toEqual({ refusal: expect.stringContaining("can't be read on this deployment") });
+    expect(await withoutStorage().upstreamFor("user-b", chosen, SETTINGS)).toEqual({ refusal: expect.stringContaining("can't be read on this deployment") });
   });
 });
 
@@ -269,7 +356,6 @@ describe("logs", () => {
 
 describe("KeyRotation", () => {
   it("re-seals every key under the newest version, then old versions can be retired", async () => {
-    await keys(v1).save(signedIn("user-a"), { endpointId, key: GOOD });
     const report = await new KeyRotation(db, v1v2).rotate();
     // user-a's key, and user-b's saved above.
     expect(report).toEqual({ current: 2, resealed: 2, unreadable: 0 });

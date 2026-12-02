@@ -1,4 +1,4 @@
-import { SaveLlmKey } from "@open-macaron/contracts";
+import { AddLlmKey, LlmKeyName } from "@open-macaron/contracts";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { describe, expect, it } from "vitest";
@@ -69,11 +69,22 @@ describe("publicHttpsGet", () => {
   });
 });
 
-describe("SaveLlmKey", () => {
+describe("AddLlmKey", () => {
   it("never repeats a refused key in its errors", () => {
-    const result = SaveLlmKey.safeParse({ endpointId: "0a8c5f8e-7a51-4c8e-9a4e-3f1d2b6c7d8e", key: "sk-ant secret with spaces 1234" });
+    const result = AddLlmKey.safeParse({ name: "Work", endpointId: "0a8c5f8e-7a51-4c8e-9a4e-3f1d2b6c7d8e", key: "sk-ant secret with spaces 1234" });
     expect(result.success).toBe(false);
     expect(JSON.stringify(result.error?.issues)).not.toContain("secret");
+  });
+});
+
+describe("LlmKeyName", () => {
+  it("takes words, digits and a little punctuation", () => {
+    expect(LlmKeyName.parse("  Red Hat work_2.0-b ")).toBe("Red Hat work_2.0-b");
+    expect(LlmKeyName.parse("Café")).toBe("Café");
+  });
+
+  it("refuses what GitHub would render as more than a name", () => {
+    for (const name of ["@octocat", "[x](https://example.test)", "**bold**", "a`b", "<b>", "", " -x"]) expect(LlmKeyName.safeParse(name).success, name).toBe(false);
   });
 });
 

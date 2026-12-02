@@ -26,21 +26,21 @@ export class KeyRotation {
   async rotate(): Promise<RotationReport> {
     const ring = this.ring;
     if (ring === undefined) throw new Error("LLM_KEK_DIR is not configured: there is no key ring to rotate to");
-    const stale = await this.db.select({ userId: llmKeys.userId, kekVersion: llmKeys.kekVersion }).from(llmKeys).where(ne(llmKeys.kekVersion, ring.current));
+    const stale = await this.db.select({ id: llmKeys.id, kekVersion: llmKeys.kekVersion }).from(llmKeys).where(ne(llmKeys.kekVersion, ring.current));
     let resealed = 0;
     let unreadable = 0;
-    for (const { userId, kekVersion } of stale) {
+    for (const { id, kekVersion } of stale) {
       if (!ring.has(kekVersion)) {
         unreadable += 1;
         continue;
       }
-      // One transaction per key, the row locked: a user saving a new key meanwhile wins, untouched.
+      // One transaction per key, the row locked: a user replacing the key meanwhile wins, untouched.
       const done = await this.db.transaction(async (tx) => {
-        const [row] = await tx.select().from(llmKeys).where(and(eq(llmKeys.userId, userId), eq(llmKeys.kekVersion, kekVersion))).for("update");
+        const [row] = await tx.select().from(llmKeys).where(and(eq(llmKeys.id, id), eq(llmKeys.kekVersion, kekVersion))).for("update");
         if (row === undefined) return false;
         const aad = keyAad(row.userId, row.endpointId);
         const sealed = ring.seal(ring.open(row, aad), aad);
-        await tx.update(llmKeys).set(sealed).where(eq(llmKeys.userId, userId));
+        await tx.update(llmKeys).set(sealed).where(eq(llmKeys.id, id));
         return true;
       });
       if (done) resealed += 1;

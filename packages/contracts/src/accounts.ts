@@ -25,38 +25,32 @@ export const Me = z.object({
 });
 export type Me = z.infer<typeof Me>;
 
-/** What a user's runs may cost each calendar month (UTC), on their key; null for no cap of their own. */
+/** What the runs billed to one key may cost each calendar month (UTC); null for no cap. */
 export const MonthlyCapUsd = z.number().positive("a cap is above $0").max(100_000).multipleOf(0.01, "whole cents").nullable();
 
-export const SetMonthlyCap = z.object({ monthlyCapUsd: MonthlyCapUsd });
-export type SetMonthlyCap = z.infer<typeof SetMonthlyCap>;
-
 /**
- * What a user's runs on free models may use each calendar month (UTC), in tokens; null for no cap.
- * Free models cost $0, so the dollar cap can't bound them.
+ * What the runs on free models billed to one key may use each calendar month (UTC), in tokens; null
+ * for no cap. Free models cost $0, so the dollar cap can't bound them.
  */
 export const MonthlyTokenCap = z.int().positive("a cap is above 0 tokens").max(100_000_000_000).nullable();
 
-/** Every user's token cap until they change it. */
+/** Every key's token cap until its owner changes it. */
 export const DEFAULT_MONTHLY_TOKEN_CAP = 500_000_000;
 
-export const SetMonthlyTokenCap = z.object({ monthlyTokenCap: MonthlyTokenCap });
-export type SetMonthlyTokenCap = z.infer<typeof SetMonthlyTokenCap>;
-
-/** The signed-in user's monthly caps, and what their key was billed and used this month (UTC). */
-export const MyMonth = z.object({
+/** A key's monthly caps, and what it was billed and used this month (UTC). */
+export const KeyMonth = z.object({
   monthlyCapUsd: MonthlyCapUsd,
-  /** Settled runs billed to this user's key. */
+  /** Settled runs billed to this key. */
   spentUsd: z.number().nonnegative(),
-  /** The limits of their runs not settled yet, counted against the cap until they are. */
+  /** The limits of its runs not settled yet, counted against the cap until they are. */
   reservedUsd: z.number().nonnegative(),
   monthlyTokenCap: MonthlyTokenCap,
-  /** Tokens of their settled runs on free models. */
+  /** Tokens of its settled runs on free models. */
   tokensUsed: z.int().nonnegative(),
-  /** The token ceilings of their runs on free models not settled yet, counted against the token cap until they are. */
+  /** The token ceilings of its runs on free models not settled yet, counted against the token cap until they are. */
   tokensReserved: z.int().nonnegative(),
 });
-export type MyMonth = z.infer<typeof MyMonth>;
+export type KeyMonth = z.infer<typeof KeyMonth>;
 
 export const InvitationStatus = z.enum(["pending", "accepted", "revoked", "expired"]);
 export type InvitationStatus = z.infer<typeof InvitationStatus>;
@@ -286,20 +280,54 @@ export type EndpointChoice = z.infer<typeof EndpointChoice>;
 
 export const LlmKeyStatus = z.enum(["valid", "rejected"]);
 
-/** A user's saved key, as its owner sees it: never the key itself, only its last 4 characters. */
+/**
+ * How its owner tells a key from their others: "Work", "Personal". Letters, digits, spaces and
+ * `._-` only: refusals quote it on GitHub, where `@`, markdown or a link would do more than name it.
+ */
+export const LlmKeyName = z
+  .string()
+  .trim()
+  .min(1, "name the key")
+  .max(40, "40 characters at most")
+  .regex(/^[\p{L}\p{N}][\p{L}\p{N} ._-]*$/u, "letters, digits, spaces, dots, dashes and underscores only");
+
+/**
+ * Where a key pays instead of the default one: an organisation (`podman-desktop`, every repository
+ * of it) or a repository (`podman-desktop/extension-bootc`), which wins over its organisation.
+ * Lowercase: GitHub's names aren't case-sensitive.
+ */
+export const KeyTarget = z
+  .string()
+  .trim()
+  .regex(/^(?!-)[A-Za-z0-9-]{1,39}(?<!-)(\/[A-Za-z0-9._-]{1,100})?$/, "an organisation (owner) or a repository (owner/name)")
+  .transform((target) => target.toLowerCase());
+export type KeyTarget = z.infer<typeof KeyTarget>;
+
+/** One of a user's saved keys, as its owner sees it: never the key itself, only its last 4 characters. */
 export const LlmKey = z.object({
+  id: z.uuid(),
+  name: z.string(),
+  /** Pays for runs on repositories no target names. */
+  isDefault: z.boolean(),
   endpoint: Endpoint.pick({ id: true, name: true, baseUrl: true, pricingNote: true, enabled: true }),
   last4: z.string(),
   /** `rejected` once the endpoint refused it during a run: save it again, or another. */
   status: LlmKeyStatus,
+  /** The organisations and repositories it pays for instead of the default key, sorted. */
+  targets: z.array(z.string()),
+  month: KeyMonth,
   validatedAt: Timestamp,
   createdAt: Timestamp,
   updatedAt: Timestamp,
 });
 export type LlmKey = z.infer<typeof LlmKey>;
 
-export const MyLlmKey = z.object({
-  key: LlmKey.nullable(),
+/** At most this many keys per user. */
+export const MAX_LLM_KEYS = 10;
+
+export const MyLlmKeys = z.object({
+  /** The default first, then by name. */
+  keys: z.array(LlmKey),
   /** The enabled endpoints a key may be saved for. */
   endpoints: z.array(EndpointChoice),
   /** False when this deployment can't store keys (no key-encryption key): saving is refused. */
@@ -307,19 +335,32 @@ export const MyLlmKey = z.object({
   /** Until when this session may save or delete a key; sign in again after. */
   freshUntil: Timestamp,
 });
-export type MyLlmKey = z.infer<typeof MyLlmKey>;
+export type MyLlmKeys = z.infer<typeof MyLlmKeys>;
 
 /** Printable ASCII without spaces: what every LLM API key looks like, and nothing a header could split on. */
-export const SaveLlmKey = z.object({
-  endpointId: z.uuid(),
-  key: z
-    .string()
-    .trim()
-    .min(8, "too short for an API key")
-    .max(1024, "too long for an API key")
-    .regex(/^[\x21-\x7e]+$/, "printable characters only, without spaces"),
+const LlmKeyValue = z
+  .string()
+  .trim()
+  .min(8, "too short for an API key")
+  .max(1024, "too long for an API key")
+  .regex(/^[\x21-\x7e]+$/, "printable characters only, without spaces");
+
+/** A new key; the user's first becomes their default. */
+export const AddLlmKey = z.object({ name: LlmKeyName, endpointId: z.uuid(), key: LlmKeyValue });
+export type AddLlmKey = z.infer<typeof AddLlmKey>;
+
+/** A new secret for a saved key: its name, targets and caps stay. */
+export const ReplaceLlmKey = z.object({ endpointId: z.uuid(), key: LlmKeyValue });
+export type ReplaceLlmKey = z.infer<typeof ReplaceLlmKey>;
+
+/** A key's settings; each field left out is unchanged. A default is replaced by making another key the default. */
+export const UpdateLlmKey = z.object({
+  name: LlmKeyName.optional(),
+  isDefault: z.literal(true).optional(),
+  monthlyCapUsd: MonthlyCapUsd.optional(),
+  monthlyTokenCap: MonthlyTokenCap.optional(),
 });
-export type SaveLlmKey = z.infer<typeof SaveLlmKey>;
+export type UpdateLlmKey = z.infer<typeof UpdateLlmKey>;
 
 export const SavedLlmKey = z.object({
   key: LlmKey,
@@ -327,6 +368,13 @@ export const SavedLlmKey = z.object({
   missingModels: z.array(z.string()),
 });
 export type SavedLlmKey = z.infer<typeof SavedLlmKey>;
+
+/** Runs on `target` are billed to the key `keyId`, replacing whichever key it named before. */
+export const SetKeyTarget = z.object({ target: KeyTarget, keyId: z.uuid() });
+export type SetKeyTarget = z.infer<typeof SetKeyTarget>;
+
+export const KeyTargetQuery = z.object({ target: KeyTarget });
+export type KeyTargetQuery = z.infer<typeof KeyTargetQuery>;
 
 /**
  * The models a user's runs use instead of the projects' defaults, among the ones the gateway prices
@@ -361,6 +409,8 @@ export const LlmKeyEvent = z.object({
   id: z.uuid(),
   kind: LlmKeyEventKind,
   at: Timestamp,
+  /** The key's name then; null for events from before users had several keys. */
+  keyName: z.string().nullable(),
   endpointName: z.string().nullable(),
   last4: z.string().nullable(),
   /** The thread of the run that used the key, for `used` and `rejected` during a run. */

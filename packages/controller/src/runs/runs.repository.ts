@@ -37,6 +37,8 @@ export interface NewRun {
   readonly triggerGithubId: number | null;
   /** The account billed for the run. */
   readonly payerId: string;
+  /** The payer's key it is billed to, whose caps it counts against; null only in tests that need no key. */
+  readonly llmKeyId: string | null;
 }
 
 export interface Redemption {
@@ -107,6 +109,7 @@ export class RunsRepository {
           tokenLimit: run.tokenLimit ?? null,
           triggerGithubId: run.triggerGithubId,
           payerId: run.payerId,
+          llmKeyId: run.llmKeyId,
           loop: thread.loops,
         })
         .returning();
@@ -208,41 +211,41 @@ export class RunsRepository {
   }
 
 
-  /** What was billed to `payerId`'s key since `since`: settled runs only. */
-  async spentByPayerSince(payerId: string, since: Date): Promise<UsdMicros> {
+  /** What was billed to the LLM key `keyId` since `since`: settled runs only. */
+  async spentByKeySince(keyId: string, since: Date): Promise<UsdMicros> {
     const [row] = await this.db
       .select({ total: sumMicros })
       .from(ledger)
       .innerJoin(runs, eq(ledger.runId, runs.id))
-      .where(and(eq(runs.payerId, payerId), gte(ledger.at, since)));
+      .where(and(eq(runs.llmKeyId, keyId), gte(ledger.at, since)));
     return row?.total ?? 0;
   }
 
-  /** Tokens of the payer's settled runs on free models (those with a token ceiling) since `since`. */
-  async tokensByPayerSince(payerId: string, since: Date): Promise<number> {
+  /** Tokens of the key's settled runs on free models (those with a token ceiling) since `since`. */
+  async tokensByKeySince(keyId: string, since: Date): Promise<number> {
     const [row] = await this.db
       .select({ total: sql<number>`coalesce(sum(${runs.tokensUsed}), 0)`.mapWith(Number) })
       .from(runs)
-      .where(and(eq(runs.payerId, payerId), isNotNull(runs.tokenLimit), gte(runs.settledAt, since)));
+      .where(and(eq(runs.llmKeyId, keyId), isNotNull(runs.tokenLimit), gte(runs.settledAt, since)));
     return row?.total ?? 0;
   }
 
-  /** Token ceilings of the payer's runs on free models not settled yet, as reservedMicros for dollars. */
-  async reservedTokens(payerId: string): Promise<number> {
+  /** Token ceilings of the key's runs on free models not settled yet, as reservedMicros for dollars. */
+  async reservedTokens(keyId: string): Promise<number> {
     const [row] = await this.db
       .select({ total: sql<number>`coalesce(sum(${runs.tokenLimit}), 0)`.mapWith(Number) })
       .from(runs)
-      .where(and(eq(runs.payerId, payerId), isNull(runs.settledAt)));
+      .where(and(eq(runs.llmKeyId, keyId), isNull(runs.settledAt)));
     return row?.total ?? 0;
   }
 
   /** Limits of runs whose cost isn't settled yet: counted against caps so parallel runs can't overshoot. */
-  async reservedMicros(filter: { repo?: string; threadId?: string; payerId?: string }): Promise<UsdMicros> {
+  async reservedMicros(filter: { repo?: string; threadId?: string; keyId?: string }): Promise<UsdMicros> {
     const where = and(
       isNull(runs.settledAt),
       filter.repo === undefined ? undefined : eq(threads.repo, filter.repo),
       filter.threadId === undefined ? undefined : eq(runs.threadId, filter.threadId),
-      filter.payerId === undefined ? undefined : eq(runs.payerId, filter.payerId),
+      filter.keyId === undefined ? undefined : eq(runs.llmKeyId, filter.keyId),
     );
     const [row] = await this.db
       .select({ total: sql<number>`coalesce(sum(${runs.limitMicros}), 0)`.mapWith(Number) })

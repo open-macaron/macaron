@@ -6,16 +6,16 @@ const usd = (amount: number): number => Math.round(amount * 1_000_000);
 
 describe("capRefusal", () => {
   it("lets any run through without a cap", () => {
-    expect(capRefusal(null, usd(1_000), usd(1_000), usd(5), SETTINGS)).toBeUndefined();
+    expect(capRefusal(null, usd(1_000), usd(1_000), usd(5), "Work", SETTINGS)).toBeUndefined();
   });
 
   it("lets a run through while what's billed, reserved and its limit fit the cap, the cap included", () => {
-    expect(capRefusal(usd(20), usd(10), usd(5), usd(5), SETTINGS)).toBeUndefined();
+    expect(capRefusal(usd(20), usd(10), usd(5), usd(5), "Work", SETTINGS)).toBeUndefined();
   });
 
   it("refuses a run that could pass the cap, saying what's left", () => {
-    expect(capRefusal(usd(20), usd(12.5), usd(5), usd(5), SETTINGS)).toBe(`this run may cost up to $5.00, and your monthly cap of $20.00 has $2.50 left: raise it on macaron (${SETTINGS}), or wait for next month`);
-    expect(capRefusal(usd(20), usd(25), usd(0), usd(1), SETTINGS)).toMatch(/has \$0\.00 left/);
+    expect(capRefusal(usd(20), usd(12.5), usd(5), usd(5), "Work", SETTINGS)).toBe(`this run may cost up to $5.00, and the monthly cap of $20.00 on your key "Work" has $2.50 left: raise it on macaron (${SETTINGS}), or wait for next month`);
+    expect(capRefusal(usd(20), usd(25), usd(0), usd(1), "Work", SETTINGS)).toMatch(/has \$0\.00 left/);
   });
 });
 
@@ -28,14 +28,14 @@ describe("monthStart", () => {
 
 describe("tokenCapRefusal", () => {
   it("lets a run through without a cap, or within it", () => {
-    expect(tokenCapRefusal(null, 900_000_000, 0, 50_000_000, SETTINGS)).toBeUndefined();
-    expect(tokenCapRefusal(500_000_000, 400_000_000, 50_000_000, 50_000_000, SETTINGS)).toBeUndefined();
+    expect(tokenCapRefusal(null, 900_000_000, 0, 50_000_000, "Work", SETTINGS)).toBeUndefined();
+    expect(tokenCapRefusal(500_000_000, 400_000_000, 50_000_000, 50_000_000, "Work", SETTINGS)).toBeUndefined();
   });
 
   it("says, as for dollars, what the run may use and what's left", () => {
-    expect(tokenCapRefusal(500_000_000, 420_000_000, 50_000_000, 50_000_000, SETTINGS)).toBe(
-      `this run may use up to 50M tokens, and your monthly token cap of 500M has 30M left: raise it on macaron (${SETTINGS}), or wait for next month`,
+    expect(tokenCapRefusal(500_000_000, 420_000_000, 50_000_000, 50_000_000, "Work", SETTINGS)).toBe(
+      `this run may use up to 50M tokens, and the monthly token cap of 500M on your key "Work" has 30M left: raise it on macaron (${SETTINGS}), or wait for next month`,
     );
-    expect(tokenCapRefusal(500_000_000, 520_000_000, 0, 50_000_000, SETTINGS)).toMatch(/has 0 left/);
+    expect(tokenCapRefusal(500_000_000, 520_000_000, 0, 50_000_000, "Work", SETTINGS)).toMatch(/has 0 left/);
   });
 });

@@ -51,6 +51,7 @@ async function newRun(n: number) {
     limitMicros: 1_000_000,
     triggerGithubId: 583231,
     payerId: PAYER_ID,
+    llmKeyId: null,
   });
   return { thread, run };
 }
@@ -94,6 +95,7 @@ describe("RunsRepository", () => {
       limitMicros: 1,
       triggerGithubId: 583231,
       payerId: PAYER_ID,
+      llmKeyId: null,
     });
     expect([run.loop, second.loop]).toEqual([1, 2]);
     expect((await runs.byId(second.id)).route).toEqual({ mode: "address_review", subject: { kind: "ownPullRequest", number: 7 }, checkout: { from: "botBranch" }, branch: "macaron/1001-work" });

@@ -149,6 +149,7 @@ async function dispatched(mode: "reproduce" | "full_review" = "reproduce") {
     limitMicros: 1_000_000,
     triggerGithubId: 583231,
     payerId: PAYER_ID,
+    llmKeyId: null,
   });
   await runs.markDispatched(created.id, number);
   const run = await runs.byId(created.id);

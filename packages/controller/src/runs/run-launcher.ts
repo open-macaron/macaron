@@ -16,7 +16,7 @@ import { z } from "zod";
 import { type Asker, capabilityRefusal } from "../accounts/access.ts";
 import { MonthlyCapService, monthStart } from "../accounts/monthly-cap.service.ts";
 import { UsersService } from "../accounts/users.service.ts";
-import { LlmKeysService } from "../keys/llm-keys.service.ts";
+import { type ChosenKey, LlmKeysService } from "../keys/llm-keys.service.ts";
 import { ModelPreferencesService, type RunModels } from "../keys/model-preferences.service.ts";
 import { BudgetService, type RunKeyRef } from "../budget/budget.service.ts";
 import { PriceList } from "../budget/price-list.ts";
@@ -118,9 +118,9 @@ export class RunLauncher {
     const checked = await this.check(request);
     if ("outcome" in checked) return checked.outcome;
     // Last, as it asks the payer's endpoint: whoever asked pays, on their own key.
-    const payer = checked.payer;
+    const { payer, llmKey } = checked;
     const settings = `${this.env.PUBLIC_URL}/settings/key`;
-    const resolved = await this.keys.upstreamFor(payer.userId, settings);
+    const resolved = await this.keys.upstreamFor(payer.userId, llmKey, settings);
     if ("refusal" in resolved) return { kind: "refused", reason: resolved.refusal };
     const { upstream } = resolved;
 
@@ -133,8 +133,8 @@ export class RunLauncher {
     const context = withRuleModel(request.context, mode, models);
     const limitUsd = runLimitUsd(config, mode, context);
     const limitTokens = runLimitTokens(keyModels(models, context), (model) => this.prices.runTokens(model));
-    // Runs on free models cost $0: their payer's token cap bounds them instead, with the same words.
-    const overTokens = limitTokens === undefined ? undefined : await this.caps.tokenRefusal(payer.userId, limitTokens, settings);
+    // Runs on free models cost $0: their key's token cap bounds them instead, with the same words.
+    const overTokens = limitTokens === undefined ? undefined : await this.caps.tokenRefusal(llmKey.id, limitTokens, settings);
     if (overTokens !== undefined) return { kind: "refused", reason: overTokens };
     const run = await this.runs.createRun({
       threadId: thread.id,
@@ -149,6 +149,7 @@ export class RunLauncher {
       tokenLimit: limitTokens,
       triggerGithubId: request.triggerGithubId,
       payerId: payer.userId,
+      llmKeyId: llmKey.id,
     });
 
     let key: RunKeyRef | undefined;
@@ -157,7 +158,7 @@ export class RunLauncher {
       const allowed = keyModels(run, context);
       const minted = await this.budget.mint(run.id, { usd: limitUsd, tokens: limitTokens }, config.timeoutMinutes + KEY_GRACE_MINUTES, allowed, upstream);
       key = minted;
-      await this.keys.recordUse(payer.userId, run.id, upstream.endpointId, upstream.last4);
+      await this.keys.recordUse(payer.userId, run.id, llmKey, upstream);
       await this.runs.attachKey(run.id, minted);
       const ghRunId = await this.dispatch(run, config, context);
       await this.runs.markDispatched(run.id, ghRunId);
@@ -326,8 +327,8 @@ export class RunLauncher {
     return exhausted === undefined ? reason : `${reason}: ${exhausted}`;
   }
 
-  /** Who pays for the run, or why it doesn't start now. */
-  private async check(request: LaunchRequest): Promise<{ readonly payer: Asker } | { readonly outcome: LaunchOutcome }> {
+  /** Who pays for the run and on which of their keys, or why it doesn't start now. */
+  private async check(request: LaunchRequest): Promise<{ readonly payer: Asker; readonly llmKey: ChosenKey } | { readonly outcome: LaunchOutcome }> {
     const refused = (reason: string): { readonly outcome: LaunchOutcome } => ({ outcome: { kind: "refused", reason } });
     const { config, thread } = request;
     const mode = request.route.mode;
@@ -350,12 +351,15 @@ export class RunLauncher {
     const repoCommitted = (await this.runs.spentOnRepoSince(thread.repo, monthStart(now))) + (await this.runs.reservedMicros({ repo: thread.repo }));
     if (repoCommitted + limit > toMicros(caps.perRepoMonthUsd)) return refused("this repository reached its monthly budget");
 
-    const overCap = await this.caps.refusal(asker.userId, limit, `${this.env.PUBLIC_URL}/settings/key`);
+    const settings = `${this.env.PUBLIC_URL}/settings/key`;
+    const chosen = await this.keys.keyFor(asker.userId, thread.repo, settings);
+    if ("refusal" in chosen) return refused(chosen.refusal);
+    const overCap = await this.caps.refusal(chosen.key.id, limit, settings);
     if (overCap !== undefined) return refused(overCap);
     if ((await this.runs.activeCount()) >= this.config.snapshot.global.concurrency.global) {
       return { outcome: { kind: "queued", reason: "all runners are busy" } };
     }
-    return { payer: asker };
+    return { payer: asker, llmKey: chosen.key };
   }
 
   private async dispatch(run: RunRecord, config: RepoConfig, context: RunContext): Promise<number> {

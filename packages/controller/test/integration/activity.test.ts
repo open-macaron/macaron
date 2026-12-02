@@ -48,6 +48,7 @@ beforeAll(async () => {
       limitMicros: 2_000_000,
       triggerGithubId: launch.asker,
       payerId: "monalisa",
+      llmKeyId: null,
     });
     await runs.markDispatched(run.id, 9000 + index);
     if (launch.outcome !== "running") {

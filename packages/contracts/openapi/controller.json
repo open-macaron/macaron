@@ -976,9 +976,9 @@
         ]
       }
     },
-    "/v1/me/llm-key": {
+    "/v1/me/llm-keys": {
       "get": {
-        "operationId": "getMyLlmKey",
+        "operationId": "getMyLlmKeys",
         "parameters": [],
         "responses": {
           "200": {
@@ -988,77 +988,148 @@
                 "schema": {
                   "type": "object",
                   "properties": {
-                    "key": {
-                      "nullable": true,
-                      "type": "object",
-                      "properties": {
-                        "endpoint": {
-                          "type": "object",
-                          "properties": {
-                            "id": {
-                              "type": "string",
-                              "format": "uuid",
-                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    "keys": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "isDefault": {
+                            "type": "boolean"
+                          },
+                          "endpoint": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                              },
+                              "name": {
+                                "type": "string"
+                              },
+                              "baseUrl": {
+                                "type": "string",
+                                "format": "uri"
+                              },
+                              "pricingNote": {
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "enabled": {
+                                "type": "boolean"
+                              }
                             },
-                            "name": {
+                            "required": [
+                              "id",
+                              "name",
+                              "baseUrl",
+                              "pricingNote",
+                              "enabled"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "last4": {
+                            "type": "string"
+                          },
+                          "status": {
+                            "type": "string",
+                            "enum": [
+                              "valid",
+                              "rejected"
+                            ]
+                          },
+                          "targets": {
+                            "type": "array",
+                            "items": {
                               "type": "string"
-                            },
-                            "baseUrl": {
-                              "type": "string",
-                              "format": "uri"
-                            },
-                            "pricingNote": {
-                              "nullable": true,
-                              "type": "string"
-                            },
-                            "enabled": {
-                              "type": "boolean"
                             }
                           },
-                          "required": [
-                            "id",
-                            "name",
-                            "baseUrl",
-                            "pricingNote",
-                            "enabled"
-                          ],
-                          "additionalProperties": false
+                          "month": {
+                            "type": "object",
+                            "properties": {
+                              "monthlyCapUsd": {
+                                "nullable": true,
+                                "type": "number",
+                                "minimum": 0,
+                                "exclusiveMinimum": true,
+                                "maximum": 100000,
+                                "multipleOf": 0.01
+                              },
+                              "spentUsd": {
+                                "type": "number",
+                                "minimum": 0
+                              },
+                              "reservedUsd": {
+                                "type": "number",
+                                "minimum": 0
+                              },
+                              "monthlyTokenCap": {
+                                "nullable": true,
+                                "type": "integer",
+                                "minimum": 0,
+                                "exclusiveMinimum": true,
+                                "maximum": 100000000000
+                              },
+                              "tokensUsed": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 9007199254740991
+                              },
+                              "tokensReserved": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 9007199254740991
+                              }
+                            },
+                            "required": [
+                              "monthlyCapUsd",
+                              "spentUsd",
+                              "reservedUsd",
+                              "monthlyTokenCap",
+                              "tokensUsed",
+                              "tokensReserved"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "validatedAt": {
+                            "type": "string",
+                            "format": "date-time",
+                            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                          },
+                          "createdAt": {
+                            "type": "string",
+                            "format": "date-time",
+                            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                          },
+                          "updatedAt": {
+                            "type": "string",
+                            "format": "date-time",
+                            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                          }
                         },
-                        "last4": {
-                          "type": "string"
-                        },
-                        "status": {
-                          "type": "string",
-                          "enum": [
-                            "valid",
-                            "rejected"
-                          ]
-                        },
-                        "validatedAt": {
-                          "type": "string",
-                          "format": "date-time",
-                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
-                        },
-                        "createdAt": {
-                          "type": "string",
-                          "format": "date-time",
-                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
-                        },
-                        "updatedAt": {
-                          "type": "string",
-                          "format": "date-time",
-                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
-                        }
-                      },
-                      "required": [
-                        "endpoint",
-                        "last4",
-                        "status",
-                        "validatedAt",
-                        "createdAt",
-                        "updatedAt"
-                      ],
-                      "additionalProperties": false
+                        "required": [
+                          "id",
+                          "name",
+                          "isDefault",
+                          "endpoint",
+                          "last4",
+                          "status",
+                          "targets",
+                          "month",
+                          "validatedAt",
+                          "createdAt",
+                          "updatedAt"
+                        ],
+                        "additionalProperties": false
+                      }
                     },
                     "endpoints": {
                       "type": "array",
@@ -1101,7 +1172,7 @@
                     }
                   },
                   "required": [
-                    "key",
+                    "keys",
                     "endpoints",
                     "storage",
                     "freshUntil"
@@ -1120,13 +1191,13 @@
             "cookie": []
           }
         ],
-        "summary": "The signed-in user's LLM key (never the key itself) and the endpoints they may pick",
+        "summary": "The signed-in user's LLM keys (never the keys themselves), what they pay for, and the endpoints they may pick",
         "tags": [
           "me"
         ]
       },
-      "put": {
-        "operationId": "saveMyLlmKey",
+      "post": {
+        "operationId": "addMyLlmKey",
         "parameters": [],
         "requestBody": {
           "required": true,
@@ -1135,6 +1206,12 @@
               "schema": {
                 "type": "object",
                 "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 40,
+                    "pattern": "^[\\p{L}\\p{N}][\\p{L}\\p{N} ._-]*$"
+                  },
                   "endpointId": {
                     "type": "string",
                     "format": "uuid",
@@ -1148,6 +1225,7 @@
                   }
                 },
                 "required": [
+                  "name",
                   "endpointId",
                   "key"
                 ]
@@ -1156,7 +1234,7 @@
           }
         },
         "responses": {
-          "200": {
+          "201": {
             "description": "",
             "content": {
               "application/json": {
@@ -1166,6 +1244,17 @@
                     "key": {
                       "type": "object",
                       "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "isDefault": {
+                          "type": "boolean"
+                        },
                         "endpoint": {
                           "type": "object",
                           "properties": {
@@ -1208,6 +1297,59 @@
                             "rejected"
                           ]
                         },
+                        "targets": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "month": {
+                          "type": "object",
+                          "properties": {
+                            "monthlyCapUsd": {
+                              "nullable": true,
+                              "type": "number",
+                              "minimum": 0,
+                              "exclusiveMinimum": true,
+                              "maximum": 100000,
+                              "multipleOf": 0.01
+                            },
+                            "spentUsd": {
+                              "type": "number",
+                              "minimum": 0
+                            },
+                            "reservedUsd": {
+                              "type": "number",
+                              "minimum": 0
+                            },
+                            "monthlyTokenCap": {
+                              "nullable": true,
+                              "type": "integer",
+                              "minimum": 0,
+                              "exclusiveMinimum": true,
+                              "maximum": 100000000000
+                            },
+                            "tokensUsed": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            "tokensReserved": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            }
+                          },
+                          "required": [
+                            "monthlyCapUsd",
+                            "spentUsd",
+                            "reservedUsd",
+                            "monthlyTokenCap",
+                            "tokensUsed",
+                            "tokensReserved"
+                          ],
+                          "additionalProperties": false
+                        },
                         "validatedAt": {
                           "type": "string",
                           "format": "date-time",
@@ -1225,9 +1367,14 @@
                         }
                       },
                       "required": [
+                        "id",
+                        "name",
+                        "isDefault",
                         "endpoint",
                         "last4",
                         "status",
+                        "targets",
+                        "month",
                         "validatedAt",
                         "createdAt",
                         "updatedAt"
@@ -1257,7 +1404,7 @@
             "description": "fresh_session_required: signed in over 10 minutes ago"
           },
           "409": {
-            "description": "The endpoint refused the key or couldn't check it, or isn't available",
+            "description": "The endpoint refused the key or couldn't check it, the name is taken, or there are too many keys",
             "content": {
               "application/json": {
                 "schema": {
@@ -1284,7 +1431,7 @@
             }
           },
           "429": {
-            "description": "too_many_attempts: 5 per hour"
+            "description": "too_many_attempts: 5 attempts within the hour, or a save under way"
           },
           "503": {
             "description": "key_storage_unavailable: no key-encryption key on this deployment"
@@ -1295,23 +1442,256 @@
             "cookie": []
           }
         ],
-        "summary": "Check a key against its endpoint, then seal and store it, replacing the previous one",
+        "summary": "Check a new key against its endpoint, then seal and store it; the first becomes the default",
         "tags": [
           "me"
         ]
-      },
-      "delete": {
-        "operationId": "deleteMyLlmKey",
-        "parameters": [],
+      }
+    },
+    "/v1/me/llm-keys/{id}": {
+      "put": {
+        "operationId": "replaceMyLlmKey",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "endpointId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "key": {
+                    "type": "string",
+                    "minLength": 8,
+                    "maxLength": 1024,
+                    "pattern": "^[\\x21-\\x7e]+$"
+                  }
+                },
+                "required": [
+                  "endpointId",
+                  "key"
+                ]
+              }
+            }
+          }
+        },
         "responses": {
-          "204": {
-            "description": "Deleted, or there was none"
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "key": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "isDefault": {
+                          "type": "boolean"
+                        },
+                        "endpoint": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string",
+                              "format": "uuid",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                            },
+                            "name": {
+                              "type": "string"
+                            },
+                            "baseUrl": {
+                              "type": "string",
+                              "format": "uri"
+                            },
+                            "pricingNote": {
+                              "nullable": true,
+                              "type": "string"
+                            },
+                            "enabled": {
+                              "type": "boolean"
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "name",
+                            "baseUrl",
+                            "pricingNote",
+                            "enabled"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "last4": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "string",
+                          "enum": [
+                            "valid",
+                            "rejected"
+                          ]
+                        },
+                        "targets": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "month": {
+                          "type": "object",
+                          "properties": {
+                            "monthlyCapUsd": {
+                              "nullable": true,
+                              "type": "number",
+                              "minimum": 0,
+                              "exclusiveMinimum": true,
+                              "maximum": 100000,
+                              "multipleOf": 0.01
+                            },
+                            "spentUsd": {
+                              "type": "number",
+                              "minimum": 0
+                            },
+                            "reservedUsd": {
+                              "type": "number",
+                              "minimum": 0
+                            },
+                            "monthlyTokenCap": {
+                              "nullable": true,
+                              "type": "integer",
+                              "minimum": 0,
+                              "exclusiveMinimum": true,
+                              "maximum": 100000000000
+                            },
+                            "tokensUsed": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            "tokensReserved": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            }
+                          },
+                          "required": [
+                            "monthlyCapUsd",
+                            "spentUsd",
+                            "reservedUsd",
+                            "monthlyTokenCap",
+                            "tokensUsed",
+                            "tokensReserved"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "validatedAt": {
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                        },
+                        "createdAt": {
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                        },
+                        "updatedAt": {
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "name",
+                        "isDefault",
+                        "endpoint",
+                        "last4",
+                        "status",
+                        "targets",
+                        "month",
+                        "validatedAt",
+                        "createdAt",
+                        "updatedAt"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "missingModels": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "required": [
+                    "key",
+                    "missingModels"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
           },
           "401": {
             "description": "No valid session"
           },
           "403": {
             "description": "fresh_session_required: signed in over 10 minutes ago"
+          },
+          "409": {
+            "description": "Unknown key, or the endpoint refused the key or couldn't check it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "field": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error",
+                    "field",
+                    "message"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "too_many_attempts: 5 attempts within the hour, or a save under way"
+          },
+          "503": {
+            "description": "key_storage_unavailable: no key-encryption key on this deployment"
           }
         },
         "security": [
@@ -1319,13 +1699,423 @@
             "cookie": []
           }
         ],
-        "summary": "Delete the signed-in user's LLM key",
+        "summary": "Check a new secret for a saved key, then seal it in its place; its name, targets and caps stay",
+        "tags": [
+          "me"
+        ]
+      },
+      "patch": {
+        "operationId": "updateMyLlmKey",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 40,
+                    "pattern": "^[\\p{L}\\p{N}][\\p{L}\\p{N} ._-]*$"
+                  },
+                  "isDefault": {
+                    "type": "boolean",
+                    "enum": [
+                      true
+                    ]
+                  },
+                  "monthlyCapUsd": {
+                    "nullable": true,
+                    "type": "number",
+                    "minimum": 0,
+                    "exclusiveMinimum": true,
+                    "maximum": 100000,
+                    "multipleOf": 0.01
+                  },
+                  "monthlyTokenCap": {
+                    "nullable": true,
+                    "type": "integer",
+                    "minimum": 0,
+                    "exclusiveMinimum": true,
+                    "maximum": 100000000000
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "isDefault": {
+                      "type": "boolean"
+                    },
+                    "endpoint": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "baseUrl": {
+                          "type": "string",
+                          "format": "uri"
+                        },
+                        "pricingNote": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "enabled": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "name",
+                        "baseUrl",
+                        "pricingNote",
+                        "enabled"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "last4": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "valid",
+                        "rejected"
+                      ]
+                    },
+                    "targets": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "month": {
+                      "type": "object",
+                      "properties": {
+                        "monthlyCapUsd": {
+                          "nullable": true,
+                          "type": "number",
+                          "minimum": 0,
+                          "exclusiveMinimum": true,
+                          "maximum": 100000,
+                          "multipleOf": 0.01
+                        },
+                        "spentUsd": {
+                          "type": "number",
+                          "minimum": 0
+                        },
+                        "reservedUsd": {
+                          "type": "number",
+                          "minimum": 0
+                        },
+                        "monthlyTokenCap": {
+                          "nullable": true,
+                          "type": "integer",
+                          "minimum": 0,
+                          "exclusiveMinimum": true,
+                          "maximum": 100000000000
+                        },
+                        "tokensUsed": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "tokensReserved": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        }
+                      },
+                      "required": [
+                        "monthlyCapUsd",
+                        "spentUsd",
+                        "reservedUsd",
+                        "monthlyTokenCap",
+                        "tokensUsed",
+                        "tokensReserved"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "validatedAt": {
+                      "type": "string",
+                      "format": "date-time",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                    },
+                    "createdAt": {
+                      "type": "string",
+                      "format": "date-time",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                    },
+                    "updatedAt": {
+                      "type": "string",
+                      "format": "date-time",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "name",
+                    "isDefault",
+                    "endpoint",
+                    "last4",
+                    "status",
+                    "targets",
+                    "month",
+                    "validatedAt",
+                    "createdAt",
+                    "updatedAt"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "409": {
+            "description": "Unknown key, or the name is taken",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "field": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error",
+                    "field",
+                    "message"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Rename a key, make it the default, or set or clear its monthly caps",
+        "tags": [
+          "me"
+        ]
+      },
+      "delete": {
+        "operationId": "deleteMyLlmKey",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Deleted"
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "403": {
+            "description": "fresh_session_required: signed in over 10 minutes ago"
+          },
+          "409": {
+            "description": "Unknown key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "field": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error",
+                    "field",
+                    "message"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Delete one of the signed-in user's LLM keys; what it paid for falls back to the default",
         "tags": [
           "me"
         ]
       }
     },
-    "/v1/me/llm-key/events": {
+    "/v1/me/llm-key-targets": {
+      "put": {
+        "operationId": "setMyLlmKeyTarget",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "target": {
+                    "type": "string",
+                    "pattern": "^(?!-)[A-Za-z0-9-]{1,39}(?<!-)(\\/[A-Za-z0-9._-]{1,100})?$"
+                  },
+                  "keyId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  }
+                },
+                "required": [
+                  "target",
+                  "keyId"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Set"
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "409": {
+            "description": "Unknown key, or too many targets",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "field": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error",
+                    "field",
+                    "message"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Bill the runs on an organisation or repository to one of the signed-in user's keys instead of the default",
+        "tags": [
+          "me"
+        ]
+      },
+      "delete": {
+        "operationId": "removeMyLlmKeyTarget",
+        "parameters": [
+          {
+            "name": "target",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "pattern": "^(?!-)[A-Za-z0-9-]{1,39}(?<!-)(\\/[A-Za-z0-9._-]{1,100})?$"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Removed, or not set"
+          },
+          "401": {
+            "description": "No valid session"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Bill the runs on an organisation or repository to the default key again",
+        "tags": [
+          "me"
+        ]
+      }
+    },
+    "/v1/me/llm-keys/events": {
       "get": {
         "operationId": "getMyLlmKeyEvents",
         "parameters": [
@@ -1383,6 +2173,10 @@
                             "format": "date-time",
                             "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
                           },
+                          "keyName": {
+                            "nullable": true,
+                            "type": "string"
+                          },
                           "endpointName": {
                             "nullable": true,
                             "type": "string"
@@ -1428,6 +2222,7 @@
                           "id",
                           "kind",
                           "at",
+                          "keyName",
                           "endpointName",
                           "last4",
                           "thread",
@@ -1459,7 +2254,7 @@
             "cookie": []
           }
         ],
-        "summary": "The history of the signed-in user's key, newest first",
+        "summary": "The history of the signed-in user's keys, newest first",
         "tags": [
           "me"
         ]
@@ -1662,273 +2457,6 @@
           }
         ],
         "summary": "Store the models the signed-in user's runs use, among the ones the gateway prices",
-        "tags": [
-          "me"
-        ]
-      }
-    },
-    "/v1/me/month": {
-      "get": {
-        "operationId": "getMyMonth",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "monthlyCapUsd": {
-                      "nullable": true,
-                      "type": "number",
-                      "minimum": 0,
-                      "exclusiveMinimum": true,
-                      "maximum": 100000,
-                      "multipleOf": 0.01
-                    },
-                    "spentUsd": {
-                      "type": "number",
-                      "minimum": 0
-                    },
-                    "reservedUsd": {
-                      "type": "number",
-                      "minimum": 0
-                    },
-                    "monthlyTokenCap": {
-                      "nullable": true,
-                      "type": "integer",
-                      "minimum": 0,
-                      "exclusiveMinimum": true,
-                      "maximum": 100000000000
-                    },
-                    "tokensUsed": {
-                      "type": "integer",
-                      "minimum": 0,
-                      "maximum": 9007199254740991
-                    },
-                    "tokensReserved": {
-                      "type": "integer",
-                      "minimum": 0,
-                      "maximum": 9007199254740991
-                    }
-                  },
-                  "required": [
-                    "monthlyCapUsd",
-                    "spentUsd",
-                    "reservedUsd",
-                    "monthlyTokenCap",
-                    "tokensUsed",
-                    "tokensReserved"
-                  ],
-                  "additionalProperties": false
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "No valid session"
-          }
-        },
-        "security": [
-          {
-            "cookie": []
-          }
-        ],
-        "summary": "The signed-in user's monthly cap, and what their key was billed this month",
-        "tags": [
-          "me"
-        ]
-      }
-    },
-    "/v1/me/monthly-cap": {
-      "put": {
-        "operationId": "setMyMonthlyCap",
-        "parameters": [],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "properties": {
-                  "monthlyCapUsd": {
-                    "nullable": true,
-                    "type": "number",
-                    "minimum": 0,
-                    "exclusiveMinimum": true,
-                    "maximum": 100000,
-                    "multipleOf": 0.01
-                  }
-                },
-                "required": [
-                  "monthlyCapUsd"
-                ]
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "monthlyCapUsd": {
-                      "nullable": true,
-                      "type": "number",
-                      "minimum": 0,
-                      "exclusiveMinimum": true,
-                      "maximum": 100000,
-                      "multipleOf": 0.01
-                    },
-                    "spentUsd": {
-                      "type": "number",
-                      "minimum": 0
-                    },
-                    "reservedUsd": {
-                      "type": "number",
-                      "minimum": 0
-                    },
-                    "monthlyTokenCap": {
-                      "nullable": true,
-                      "type": "integer",
-                      "minimum": 0,
-                      "exclusiveMinimum": true,
-                      "maximum": 100000000000
-                    },
-                    "tokensUsed": {
-                      "type": "integer",
-                      "minimum": 0,
-                      "maximum": 9007199254740991
-                    },
-                    "tokensReserved": {
-                      "type": "integer",
-                      "minimum": 0,
-                      "maximum": 9007199254740991
-                    }
-                  },
-                  "required": [
-                    "monthlyCapUsd",
-                    "spentUsd",
-                    "reservedUsd",
-                    "monthlyTokenCap",
-                    "tokensUsed",
-                    "tokensReserved"
-                  ],
-                  "additionalProperties": false
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "No valid session"
-          }
-        },
-        "security": [
-          {
-            "cookie": []
-          }
-        ],
-        "summary": "Set or clear the signed-in user's monthly cap",
-        "tags": [
-          "me"
-        ]
-      }
-    },
-    "/v1/me/monthly-token-cap": {
-      "put": {
-        "operationId": "setMyMonthlyTokenCap",
-        "parameters": [],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "properties": {
-                  "monthlyTokenCap": {
-                    "nullable": true,
-                    "type": "integer",
-                    "minimum": 0,
-                    "exclusiveMinimum": true,
-                    "maximum": 100000000000
-                  }
-                },
-                "required": [
-                  "monthlyTokenCap"
-                ]
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "monthlyCapUsd": {
-                      "nullable": true,
-                      "type": "number",
-                      "minimum": 0,
-                      "exclusiveMinimum": true,
-                      "maximum": 100000,
-                      "multipleOf": 0.01
-                    },
-                    "spentUsd": {
-                      "type": "number",
-                      "minimum": 0
-                    },
-                    "reservedUsd": {
-                      "type": "number",
-                      "minimum": 0
-                    },
-                    "monthlyTokenCap": {
-                      "nullable": true,
-                      "type": "integer",
-                      "minimum": 0,
-                      "exclusiveMinimum": true,
-                      "maximum": 100000000000
-                    },
-                    "tokensUsed": {
-                      "type": "integer",
-                      "minimum": 0,
-                      "maximum": 9007199254740991
-                    },
-                    "tokensReserved": {
-                      "type": "integer",
-                      "minimum": 0,
-                      "maximum": 9007199254740991
-                    }
-                  },
-                  "required": [
-                    "monthlyCapUsd",
-                    "spentUsd",
-                    "reservedUsd",
-                    "monthlyTokenCap",
-                    "tokensUsed",
-                    "tokensReserved"
-                  ],
-                  "additionalProperties": false
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "No valid session"
-          }
-        },
-        "security": [
-          {
-            "cookie": []
-          }
-        ],
-        "summary": "Set or clear the signed-in user's monthly token cap on free models",
         "tags": [
           "me"
         ]
