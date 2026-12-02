@@ -13,6 +13,8 @@
   import { Checkbox } from "#lib/components/ui/checkbox/index.js";
   import * as Empty from "#lib/components/ui/empty/index.js";
   import * as Field from "#lib/components/ui/field/index.js";
+  import { Input } from "#lib/components/ui/input/index.js";
+  import { Label } from "#lib/components/ui/label/index.js";
   import { Spinner } from "#lib/components/ui/spinner/index.js";
   import * as Table from "#lib/components/ui/table/index.js";
   import { formatDate, formatMillions } from "#lib/format.js";
@@ -21,11 +23,19 @@
   import { providerLabel } from "../providers.ts";
   import { perMTok } from "./prices.ts";
   import DefaultsCard from "./defaults-card.svelte";
+  import SyncCatalog from "./sync-catalog.svelte";
   import UploadPricingDialog from "./upload-pricing-dialog.svelte";
 
   const endpointId = $derived(page.params.id ?? "");
   // One form instance per endpoint.
   const offered = $derived(setOffered.for(endpointId));
+  // Filtering hides rows rather than dropping them: every checkbox stays in the form it saves.
+  let search = $state("");
+  let offeredOnly = $state<boolean>(false);
+  const shown = (model: EndpointModel): boolean => {
+    const words = search.trim().toLowerCase();
+    return (!offeredOnly || model.offered) && (words === "" || `${model.name} ${model.label ?? ""}`.toLowerCase().includes(words));
+  };
   const sources: Readonly<Record<NonNullable<EndpointModel["priced"]>["source"], string>> = { seed: "Seeded", upload: "Uploaded", feed: "From the provider" };
 </script>
 
@@ -53,6 +63,9 @@
       <span class="font-mono text-xs">{endpoint.baseUrl}</span>
       {#if !endpoint.enabled}<Badge variant="secondary">Disabled</Badge>{/if}
     </div>
+    {#if endpoint.provider === "openrouter"}
+      <SyncCatalog endpointId={endpoint.id} endpointName={endpoint.name} />
+    {/if}
 
     <Card.Root class="gap-0 py-0">
       <Card.Header class="border-b py-4">
@@ -66,7 +79,9 @@
             <Empty.Header>
               <Empty.Media variant="icon"><BoxesIcon /></Empty.Media>
               <Empty.Title>No models yet</Empty.Title>
-              <Empty.Description>Upload this endpoint's pricing.json: runs on it are refused until it offers models at a price.</Empty.Description>
+              <Empty.Description>
+                {endpoint.provider === "generic" ? "Upload this endpoint's pricing.json" : "Sync its catalog"}: runs on it are refused until it offers models at a price.
+              </Empty.Description>
             </Empty.Header>
           </Empty.Root>
         {:else}
@@ -77,6 +92,16 @@
             })}
           >
             <input {...offered.fields.endpointId.as("hidden", endpointId)} />
+            {#if models.length > 10}
+              <div class="flex flex-wrap items-center gap-4 border-b px-6 py-3">
+                <Input type="search" class="max-w-xs" placeholder="Filter models" aria-label="Filter models" bind:value={search} />
+                <div class="flex items-center gap-2">
+                  <Checkbox id="offered-only-{endpointId}" bind:checked={offeredOnly} />
+                  <Label for="offered-only-{endpointId}">Offered only</Label>
+                </div>
+                <span class="ms-auto text-sm text-muted-foreground">{String(models.filter((model) => model.offered).length)} of {String(models.length)} offered</span>
+              </div>
+            {/if}
             <Table.Root>
               <Table.Header>
                 <Table.Row>
@@ -91,7 +116,7 @@
               <Table.Body>
                 {#each models as model (model.id)}
                   {@const attrs = offered.fields.modelIds.as("checkbox", model.id, model.offered)}
-                  <Table.Row>
+                  <Table.Row class={shown(model) ? "" : "hidden"}>
                     <Table.Cell class="ps-6">
                       <Checkbox
                         id="offered-{model.id}"
@@ -109,6 +134,7 @@
                         {#if model.isDefault}<Badge variant="secondary">Default</Badge>{/if}
                         {#if model.isDefaultFast}<Badge variant="secondary">Fast default</Badge>{/if}
                       </div>
+                      {#if model.label !== null && model.label !== model.name}<div class="text-xs text-muted-foreground">{model.label}</div>{/if}
                     </Table.Cell>
                     <Table.Cell class="text-end tabular-nums">{perMTok(model.price, "input_cost_per_token")}</Table.Cell>
                     <Table.Cell class="text-end tabular-nums">{perMTok(model.price, "output_cost_per_token")}</Table.Cell>

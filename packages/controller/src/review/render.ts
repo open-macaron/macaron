@@ -1,6 +1,6 @@
 import { type InlineComment, renderMarkdown, type ReviewMeta, type RuleResult } from "@open-macaron/review";
 import { formatUsd, type UsdMicros } from "../common/money.ts";
-import { modelName, sanitize } from "../publish/markdown.ts";
+import { sanitize } from "../publish/markdown.ts";
 
 const COST_START = "<!-- macaron:review-cost -->";
 const COST_END = "<!-- /macaron:review-cost -->";
@@ -35,8 +35,8 @@ export function renderReview(
 ): { body: string; comments: InlineComment[] } {
   const parts = [renderReviewCost(meta.costMicros), `loop ${String(meta.loop)}`];
   if (meta.runner !== undefined) parts.push(`runner \`${meta.runner}\``);
-  parts.push(`model \`${modelName(meta.model)}\``);
-  if (meta.ruleModel !== undefined && meta.ruleModel !== meta.model) parts.push(`rules \`${modelName(meta.ruleModel)}\``);
+  parts.push(`model \`${meta.model}\``);
+  if (meta.ruleModel !== undefined && meta.ruleModel !== meta.model) parts.push(`rules \`${meta.ruleModel}\``);
   if (meta.runUrl !== null) parts.push(`[run${meta.ghRunId === null ? "" : ` ${String(meta.ghRunId)}`}](${meta.runUrl})`);
   parts.push(`run it locally: \`npx @open-macaron/review --project ${meta.knowledge}\``);
   const render = (attentionOnly: boolean) => renderMarkdown(results, meta, { clean: (text) => sanitize(text, new Set()), footer: parts.join(" · "), attentionOnly });

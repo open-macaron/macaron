@@ -250,6 +250,8 @@ describe("BifrostKeys.create", () => {
     const renamed: KeyModel = { ...HAIKU, upstreamId: "vendor/claude-haiku-5.5" };
     await keys().create("macaron-run-r8", { usd: 0.5 }, expires, [renamed], { ...upstream, gateway: { providerType: "anthropic", aliases: true } });
     expect(bifrost.bodies.get("upstream key")).toEqual({ models: ["claude-haiku-5-5"], aliases: { "claude-haiku-5-5": "vendor/claude-haiku-5.5" } });
+    // Bifrost prices the request it sends upstream: an override on the run's name would bill $0.
+    expect(bifrost.overrides.map((override) => override.pattern)).toEqual(["vendor/claude-haiku-5.5"]);
   });
 
   it("removes the user's key when the virtual key can't be created, and never repeats Bifrost's answer", async () => {

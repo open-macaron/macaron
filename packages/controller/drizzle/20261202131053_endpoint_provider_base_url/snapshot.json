@@ -1,0 +1,91 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "0f476da9-ce08-425f-8176-4543de327639",
+  "prevIds": [
+    "ae9150a3-b297-475a-8e18-bdaf5f4b5941"
+  ],
+  "footprints": [
+    {
+      "statementType": "drop_unique",
+      "statementTarget": [
+        "table",
+        "public",
+        "llm_endpoints"
+      ],
+      "writes": [
+        "s|uq|public.llm_endpoints.llm_endpoints_base_url_key",
+        "n|uq|public.llm_endpoints.llm_endpoints_base_url_key",
+        "e|uq|public.llm_endpoints.llm_endpoints_base_url_key",
+        "n|con|public.llm_endpoints.llm_endpoints_base_url_key",
+        "n|rel|public.llm_endpoints_base_url_key"
+      ],
+      "reads": [
+        "n|tbl|public.llm_endpoints",
+        "n|sch|public",
+        "e|col|public.llm_endpoints.base_url"
+      ],
+      "sharedWrites": [
+        "e|uniqueness|public.llm_endpoints.base_url"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "llm_endpoints",
+        "llm_endpoints_provider_base_url"
+      ],
+      "writes": [
+        "s|idx|public.llm_endpoints_provider_base_url",
+        "n|idx|public.llm_endpoints_provider_base_url",
+        "e|idx|public.llm_endpoints_provider_base_url",
+        "n|rel|public.llm_endpoints_provider_base_url"
+      ],
+      "reads": [
+        "n|tbl|public.llm_endpoints",
+        "n|sch|public",
+        "n|col|public.llm_endpoints.provider",
+        "n|col|public.llm_endpoints.base_url"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "llm_endpoints",
+        "name": "llm_endpoints_provider_base_url",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "provider",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "base_url",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "drop",
+      "key": "uniques\u0000[\"public\",\"llm_endpoints\",\"llm_endpoints_base_url_key\"]"
+    }
+  ]
+}

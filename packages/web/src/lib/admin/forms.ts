@@ -120,8 +120,17 @@ export const InvitationId = z.object({ id: z.uuid() });
  */
 const PricingFile = z.file("Choose the endpoint's pricing.json.").max(1_000_000, "Keep the file under 1 MB.");
 
+const EndpointName = z.string().trim().min(2, "Name it, in 2 to 60 characters.").max(60, "Name it, in 2 to 60 characters.");
+const PricingNote = z
+  .string()
+  .trim()
+  .max(280, "Keep the note under 280 characters.")
+  .optional()
+  .transform((note) => (note === undefined || note === "" ? null : note));
+
+/** A generic endpoint: any Anthropic-compatible API, with its pricing.json. */
 export const EndpointInput = z.object({
-  name: z.string().trim().min(2, "Name it, in 2 to 60 characters.").max(60, "Name it, in 2 to 60 characters."),
+  name: EndpointName,
   // The controller normalises the URL and checks its host resolves to public addresses.
   baseUrl: z
     .url({ protocol: /^https$/, error: "Enter an https:// URL, like https://api.anthropic.com." })
@@ -129,14 +138,15 @@ export const EndpointInput = z.object({
       const url = URL.parse(value);
       return url === null || (url.username === "" && url.password === "" && url.search === "" && url.hash === "");
     }, "Leave out credentials, query and fragment."),
-  pricingNote: z
-    .string()
-    .trim()
-    .max(280, "Keep the note under 280 characters.")
-    .optional()
-    .transform((note) => (note === undefined || note === "" ? null : note)),
+  pricingNote: PricingNote,
   pricing: PricingFile,
 });
+
+/** OpenRouter: its base URL, models and prices are its own. */
+export const OpenRouterEndpointInput = z.object({ name: EndpointName, pricingNote: PricingNote });
+
+/** Refreshes an endpoint's catalog from its provider. */
+export const SyncCatalogInput = z.object({ endpointId: z.uuid() });
 
 export const EndpointEnabled = z.object({ id: z.uuid(), enabled: z.boolean() });
 

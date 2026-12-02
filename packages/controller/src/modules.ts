@@ -20,6 +20,7 @@ import { EndpointsService, RESOLVE } from "./endpoints/endpoints.service.ts";
 import { resolveAll } from "./endpoints/public-address.ts";
 import { PROVIDERS } from "@open-macaron/providers";
 import { ModelCatalogService } from "./catalog/model-catalog.service.ts";
+import { CatalogSync } from "./catalog/catalog-sync.ts";
 import { PROVIDER_HTTP, PROVIDER_LIST, providerHttp, ProviderRegistry } from "./catalog/provider-registry.ts";
 import { RunModelResolver } from "./catalog/run-model-resolver.ts";
 import { KeyRing } from "./keys/key-ring.ts";
@@ -109,7 +110,7 @@ export class ReviewModule {}
 
 /** Each endpoint's provider, models and prices: the only source of the names and prices runs use. */
 @Module({
-  providers: [{ provide: PROVIDER_LIST, useValue: PROVIDERS }, { provide: PROVIDER_HTTP, useValue: providerHttp }, ProviderRegistry, ModelCatalogService, RunModelResolver],
+  providers: [{ provide: PROVIDER_LIST, useValue: PROVIDERS }, { provide: PROVIDER_HTTP, useValue: providerHttp }, ProviderRegistry, ModelCatalogService, RunModelResolver, CatalogSync],
   exports: [ProviderRegistry, ModelCatalogService, RunModelResolver],
 })
 export class CatalogModule {}

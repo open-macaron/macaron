@@ -1,7 +1,7 @@
 import { Inject, Injectable } from "@nestjs/common";
 import type { ProviderId } from "@open-macaron/contracts";
-import { FetchFailed, type Gateway, type HttpGet, type KeyCheck, type Provider } from "@open-macaron/providers";
-import { NotPublicAddress, ProbeTimeout, publicHttpsGet } from "../keys/key-check.ts";
+import { type CatalogResult, FetchFailed, type Gateway, type HttpGet, type KeyCheck, type Provider } from "@open-macaron/providers";
+import { AnswerTooLarge, NotPublicAddress, ProbeTimeout, publicHttpsGet } from "../keys/key-check.ts";
 
 /** The providers this controller supports, by id (`PROVIDERS` of packages/providers). */
 export const PROVIDER_LIST = Symbol("PROVIDER_LIST");
@@ -9,11 +9,12 @@ export const PROVIDER_LIST = Symbol("PROVIDER_LIST");
 export const PROVIDER_HTTP = Symbol("PROVIDER_HTTP");
 
 /** publicHttpsGet, with its failures in words a provider can pass on to an administrator or a user. */
-export const providerHttp: HttpGet = async (url, headers) => {
+export const providerHttp: HttpGet = async (url, headers, options) => {
   try {
-    return await publicHttpsGet(url, headers);
+    return await publicHttpsGet(url, headers, options);
   } catch (error) {
     if (error instanceof ProbeTimeout) throw new FetchFailed("no answer within 10 seconds");
+    if (error instanceof AnswerTooLarge) throw new FetchFailed("its answer is larger than expected");
     if (error instanceof NotPublicAddress) throw new FetchFailed("its host now resolves to a private or reserved address");
     throw new FetchFailed("the endpoint couldn't be reached");
   }
@@ -54,5 +55,12 @@ export class ProviderRegistry {
     const provider = this.providers.get(endpoint.provider);
     if (provider === undefined) return { outcome: "unreachable", reason: unsupported(endpoint.provider) };
     return provider.checkKey({ baseUrl: endpoint.baseUrl, http: this.http }, key);
+  }
+
+  /** The catalog the endpoint's provider publishes; undefined when its models come from uploads. Throws FetchFailed. */
+  async fetchCatalog(endpoint: EndpointRef): Promise<CatalogResult | undefined> {
+    const source = this.providers.get(endpoint.provider)?.catalog;
+    if (source?.kind !== "feed") return undefined;
+    return source.fetch({ baseUrl: endpoint.baseUrl, http: this.http });
   }
 }

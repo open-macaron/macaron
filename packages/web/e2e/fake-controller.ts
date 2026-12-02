@@ -7,7 +7,8 @@ import { randomUUID } from "node:crypto";
 import { createServer, type IncomingMessage } from "node:http";
 import { readFileSync } from "node:fs";
 import { DEFAULT_MONTHLY_TOKEN_CAP, PricingDocument } from "@open-macaron/contracts";
-import { generic } from "@open-macaron/providers";
+import { type CatalogModel, generic, openrouter } from "@open-macaron/providers";
+import { OPENROUTER_FEED } from "./openrouter-feed.ts";
 import type { z } from "zod";
 import {
   zApproveEndpointBody,
@@ -27,6 +28,7 @@ import {
   zSetEndpointDefaultsResponse,
   zSetEndpointOfferedModelsBody,
   zSetEndpointOfferedModelsResponse,
+  zSyncEndpointCatalogResponse,
   zUploadEndpointPricingBody,
   zUploadEndpointPricingResponse,
   zListInvitationsResponse,
@@ -317,12 +319,15 @@ async function route(request: IncomingMessage): Promise<Reply> {
   if (url.pathname === "/v1/admin/endpoints" && method === "GET") return reply(200, zListEndpointsResponse, { endpoints: state.endpoints });
   if (url.pathname === "/v1/admin/endpoints" && method === "POST") {
     const body = zApproveEndpointBody.parse(await readJson(request));
+    const baseUrl = body.provider === "generic" ? body.baseUrl : "https://openrouter.ai/api";
     // As the controller does for a host resolving to a private address.
-    if (new URL(body.baseUrl).hostname.endsWith(".internal")) return reply(409, undefined, { error: "field_refused", field: "baseUrl", message: "This host resolves to a private or reserved address." });
-    if (state.endpoints.some((endpoint) => endpoint.baseUrl === body.baseUrl)) return reply(409, undefined, { error: "field_refused", field: "baseUrl", message: "This base URL is already an endpoint." });
-    const endpoint: Endpoint = { id: randomUUID(), name: body.name, provider: body.provider, baseUrl: body.baseUrl, enabled: true, pricingNote: body.pricingNote ?? null, createdBy: user.githubLogin, createdAt: new Date().toISOString() };
+    if (new URL(baseUrl).hostname.endsWith(".internal")) return reply(409, undefined, { error: "field_refused", field: "baseUrl", message: "This host resolves to a private or reserved address." });
+    if (state.endpoints.some((endpoint) => endpoint.provider === body.provider && endpoint.baseUrl === baseUrl)) {
+      return reply(409, undefined, { error: "field_refused", field: body.provider === "generic" ? "baseUrl" : "provider", message: "This endpoint is approved already: enable it rather than adding it again." });
+    }
+    const endpoint: Endpoint = { id: randomUUID(), name: body.name, provider: body.provider, baseUrl, enabled: true, pricingNote: body.pricingNote ?? null, createdBy: user.githubLogin, createdAt: new Date().toISOString() };
     state.endpoints = [...state.endpoints, endpoint];
-    state.catalogs.set(endpoint.id, catalogOf(body.pricing, [], new Date().toISOString(), "upload"));
+    state.catalogs.set(endpoint.id, body.provider === "generic" ? catalogOf(body.pricing, [], new Date().toISOString(), "upload") : await feedCatalog([], new Date().toISOString()));
     return reply(201, zApproveEndpointResponse, endpoint);
   }
   const enabled = /^\/v1\/admin\/endpoints\/([^/]+)\/enabled$/.exec(url.pathname);
@@ -333,7 +338,7 @@ async function route(request: IncomingMessage): Promise<Reply> {
     if (updated === undefined) return reply(409, undefined, { error: "field_refused", field: "id", message: "This endpoint no longer exists." });
     return reply(200, zSetEndpointEnabledResponse, updated);
   }
-  const catalogRoute = /^\/v1\/admin\/endpoints\/([^/]+)\/(models|pricing|offered|defaults)$/.exec(url.pathname);
+  const catalogRoute = /^\/v1\/admin\/endpoints\/([^/]+)\/(models|pricing|offered|defaults|sync)$/.exec(url.pathname);
   if (catalogRoute !== null) return catalogReply(catalogRoute[1] ?? "", catalogRoute[2] ?? "", method, request);
   if (url.pathname === "/v1/admin/users") return reply(200, zListUsersResponse, { users: state.users });
   const capabilities = /^\/v1\/admin\/users\/([^/]+)\/capabilities$/.exec(url.pathname);
@@ -380,6 +385,40 @@ function catalogOf(document: z.infer<typeof zUploadEndpointPricingBody>["pricing
   return [...listed, ...dropped].sort((a, b) => a.name.localeCompare(b.name));
 }
 
+/** The fake OpenRouter's list, read by the real provider. */
+async function readFeed(): Promise<CatalogModel[]> {
+  if (openrouter.catalog.kind !== "feed") throw new Error("OpenRouter publishes its catalog");
+  const body = JSON.stringify({ data: OPENROUTER_FEED });
+  return [...(await openrouter.catalog.fetch({ baseUrl: "https://openrouter.ai/api", http: () => Promise.resolve({ status: 200, body }) })).models];
+}
+
+/** OpenRouter's catalog as the controller stores it: new models unoffered. */
+async function feedCatalog(before: readonly EndpointModel[], at: string): Promise<EndpointModel[]> {
+  return (await readFeed())
+    .map((model): EndpointModel => {
+      const previous = before.find((candidate) => candidate.name === model.name);
+      const price: EndpointModel["price"] = "unpriced" in model.price || model.price.free ? null : { free: false, patch: Object.fromEntries(Object.entries(model.price.patch).filter(([field]) => SHOWN.has(field))) };
+      return {
+        id: previous?.id ?? randomUUID(),
+        name: model.name,
+        upstreamId: model.upstreamId,
+        label: model.label ?? null,
+        readsImages: model.readsImages,
+        offered: price !== null && (previous?.offered ?? false),
+        price,
+        priced: price === null ? null : { source: "feed", at: previous?.priced?.at ?? at },
+        isDefault: previous?.isDefault ?? false,
+        isDefaultFast: previous?.isDefaultFast ?? false,
+      };
+    })
+    .sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/** What the fake OpenRouter can't price, with the provider's reasons. */
+async function feedUnpriced(): Promise<{ name: string; reason: string }[]> {
+  return (await readFeed()).flatMap((model) => ("unpriced" in model.price ? [{ name: model.name, reason: model.price.unpriced }] : []));
+}
+
 /** The configuration's models as defaults, as the catalogs' migration sets them. */
 function defaults(models: EndpointModel[]): EndpointModel[] {
   return models.map((model) => ({ ...model, isDefault: model.name === "claude-sonnet-5-5", isDefaultFast: model.name === "claude-haiku-5-5" }));
@@ -398,6 +437,13 @@ async function catalogReply(id: string, part: string, method: string, request: I
       unpriced: updated.filter((model) => model.price === null).map((model) => ({ name: model.name, reason: "no usable price" })),
     };
     return reply(200, zUploadEndpointPricingResponse, report);
+  }
+  if (part === "sync" && method === "POST") {
+    const endpoint = state.endpoints.find((candidate) => candidate.id === id);
+    if (endpoint?.provider !== "openrouter") return reply(409, undefined, { error: "field_refused", field: "id", message: "This endpoint's prices come from uploads, not from its provider." });
+    const updated = await feedCatalog(models, new Date().toISOString());
+    state.catalogs.set(id, updated);
+    return reply(200, zSyncEndpointCatalogResponse, { added: updated.filter((model) => !models.some((candidate) => candidate.id === model.id)).map((model) => model.name), repriced: [], unpriced: await feedUnpriced() });
   }
   if (part === "offered" && method === "PUT") {
     const { modelIds } = zSetEndpointOfferedModelsBody.parse(await readJson(request));

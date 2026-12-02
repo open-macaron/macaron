@@ -16,6 +16,6 @@ export function registry(http: HttpGet = () => Promise.reject(new FetchFailed("n
   return new ProviderRegistry(PROVIDERS, http);
 }
 
-export function catalogService(db: Db): ModelCatalogService {
-  return new ModelCatalogService(db, registry());
+export function catalogService(db: Db, http?: HttpGet): ModelCatalogService {
+  return new ModelCatalogService(db, registry(http));
 }

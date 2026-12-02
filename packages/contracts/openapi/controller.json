@@ -3649,41 +3649,70 @@
           "content": {
             "application/json": {
               "schema": {
-                "type": "object",
-                "properties": {
-                  "name": {
-                    "type": "string",
-                    "minLength": 2,
-                    "maxLength": 60
-                  },
-                  "baseUrl": {
-                    "type": "string",
-                    "format": "uri"
-                  },
-                  "pricingNote": {
-                    "nullable": true,
-                    "type": "string",
-                    "maxLength": 280
-                  },
-                  "provider": {
-                    "type": "string",
-                    "enum": [
-                      "generic"
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": "string",
+                        "minLength": 2,
+                        "maxLength": 60
+                      },
+                      "baseUrl": {
+                        "type": "string",
+                        "format": "uri"
+                      },
+                      "pricingNote": {
+                        "nullable": true,
+                        "type": "string",
+                        "maxLength": 280
+                      },
+                      "provider": {
+                        "type": "string",
+                        "enum": [
+                          "generic"
+                        ]
+                      },
+                      "pricing": {
+                        "type": "object",
+                        "additionalProperties": {
+                          "type": "object",
+                          "additionalProperties": {}
+                        }
+                      }
+                    },
+                    "required": [
+                      "name",
+                      "baseUrl",
+                      "provider",
+                      "pricing"
                     ]
                   },
-                  "pricing": {
+                  {
                     "type": "object",
-                    "additionalProperties": {
-                      "type": "object",
-                      "additionalProperties": {}
-                    }
+                    "properties": {
+                      "provider": {
+                        "type": "string",
+                        "enum": [
+                          "openrouter"
+                        ]
+                      },
+                      "name": {
+                        "type": "string",
+                        "minLength": 2,
+                        "maxLength": 60
+                      },
+                      "pricingNote": {
+                        "nullable": true,
+                        "type": "string",
+                        "maxLength": 280
+                      }
+                    },
+                    "required": [
+                      "provider",
+                      "name"
+                    ]
                   }
-                },
-                "required": [
-                  "name",
-                  "baseUrl",
-                  "provider",
-                  "pricing"
                 ]
               }
             }
@@ -4239,6 +4268,110 @@
           }
         ],
         "summary": "Replace a generic endpoint's catalog with a pricing document; models it no longer names lose their price",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/v1/admin/endpoints/{id}/sync": {
+      "post": {
+        "operationId": "syncEndpointCatalog",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "added": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "repriced": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "unpriced": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "name": {
+                            "type": "string"
+                          },
+                          "reason": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "name",
+                          "reason"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "added",
+                    "repriced",
+                    "unpriced"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Unknown endpoint, one priced by uploads, or a catalog that couldn't be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "field": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error",
+                    "field",
+                    "message"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Refresh an endpoint's models and prices from its provider's catalog (OpenRouter); new models stay unoffered",
         "tags": [
           "admin"
         ]

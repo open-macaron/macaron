@@ -6,15 +6,18 @@ import { FieldRefused } from "../../src/common/errors.ts";
 import { connectAndMigrate, type Db } from "../../src/db/db.module.ts";
 import { adminAudit, llmEndpoints, users } from "../../src/db/schema.ts";
 import { EndpointsService } from "../../src/endpoints/endpoints.service.ts";
-import { catalogService, PRICING } from "../support/catalog.ts";
+import { catalogService, PRICING, registry } from "../support/catalog.ts";
+import { FEED, fakeOpenRouter } from "../support/openrouter.ts";
 import { testEnv } from "../support/env.ts";
 import { startPostgres } from "../support/postgres.ts";
 
 const admin = { id: "admin-user", githubLogin: "octocat" };
+const openrouter = fakeOpenRouter(() => FEED);
 const answers: Record<string, readonly string[]> = {
   "api.anthropic.example": ["160.79.104.10"],
   "gateway.example": ["93.184.215.14"],
   "internal.example": ["10.12.0.4"],
+  "openrouter.ai": ["104.18.2.115"],
 };
 const resolve = (host: string): Promise<readonly string[]> => {
   const found = answers[host];
@@ -33,7 +36,7 @@ beforeAll(async () => {
   container = await startPostgres();
   db = await connectAndMigrate(container.getConnectionUri());
   await db.insert(users).values({ id: admin.id, name: "The Octocat", email: "octocat@example.test", githubId: 1, githubLogin: admin.githubLogin, role: "admin", capabilities: Capability.options });
-  service = new EndpointsService(db, testEnv({ LLM_ENDPOINT_DEFAULTS: defaults }), resolve, catalogService(db));
+  service = new EndpointsService(db, testEnv({ LLM_ENDPOINT_DEFAULTS: defaults }), resolve, catalogService(db, openrouter), registry(openrouter));
 });
 afterAll(async () => {
   await db.$client.end();
@@ -87,7 +90,7 @@ describe("EndpointsService", () => {
     expect((await refusal(service.approve({ provider: "generic", name: "Internal", baseUrl: "https://internal.example", pricingNote: null, pricing: PRICING }, admin))).message).toMatch(/private or reserved/);
     expect((await refusal(service.approve({ provider: "generic", name: "Metadata", baseUrl: "https://169.254.169.254", pricingNote: null, pricing: PRICING }, admin))).field).toBe("baseUrl");
     expect((await refusal(service.approve({ provider: "generic", name: "Nowhere", baseUrl: "https://nowhere.example", pricingNote: null, pricing: PRICING }, admin))).message).toMatch(/doesn't resolve/);
-    expect((await refusal(service.approve({ provider: "generic", name: "Again", baseUrl: "https://gateway.example", pricingNote: null, pricing: PRICING }, admin))).message).toMatch(/already an endpoint/);
+    expect((await refusal(service.approve({ provider: "generic", name: "Again", baseUrl: "https://gateway.example", pricingNote: null, pricing: PRICING }, admin))).message).toMatch(/approved already/);
   });
 
   it("enables and disables, audited; only enabled endpoints are offered", async () => {
@@ -102,7 +105,30 @@ describe("EndpointsService", () => {
     expect((await refusal(service.setEnabled("00000000-0000-4000-8000-000000000000", true, admin))).field).toBe("id");
   });
 
-  it("keeps the base URL unique in the database itself", async () => {
+  it("approves OpenRouter at its own base URL, even beside a generic endpoint there, its catalog unoffered", async () => {
+    await service.approve({ provider: "generic", name: "OpenRouter by hand", baseUrl: "https://openrouter.ai/api", pricingNote: null, pricing: PRICING }, admin);
+    const endpoint = await service.approve({ provider: "openrouter", name: "OpenRouter", pricingNote: null }, admin);
+    expect(endpoint).toMatchObject({ provider: "openrouter", baseUrl: "https://openrouter.ai/api", createdBy: "octocat" });
+    const models = await catalogService(db).listModels(endpoint.id);
+    expect(models.map((model) => [model.name, model.upstreamId, model.offered, model.price === null ? null : model.priced?.source])).toEqual([
+      ["anthropic:claude-sonnet-5.5", "anthropic/claude-sonnet-5.5", false, "feed"],
+      ["deepseek:deepseek-v4", "deepseek/deepseek-v4", false, "feed"],
+      ["vendor:gratis:free", "vendor/gratis:free", false, null],
+      ["vendor:per-request", "vendor/per-request", false, null],
+      ["vendor:too-cheap", "vendor/too-cheap", false, null],
+    ]);
+    expect((await refusal(service.approve({ provider: "openrouter", name: "Again", pricingNote: null }, admin))).message).toMatch(/approved already/);
+  });
+
+  it("refuses OpenRouter when its catalog can't be read, storing nothing", async () => {
+    const offline = new EndpointsService(db, testEnv(), resolve, catalogService(db), registry());
+    const before = await service.list();
+    expect((await refusal(offline.approve({ provider: "openrouter", name: "Offline", pricingNote: null }, admin))).message).toMatch(/catalog couldn't be read: no network in tests/);
+    expect(await service.list()).toHaveLength(before.length);
+  });
+
+  it("keeps one endpoint per provider and base URL in the database itself", async () => {
     await expect(db.insert(llmEndpoints).values({ name: "Dup", baseUrl: "https://gateway.example" })).rejects.toThrow();
+    await expect(db.insert(llmEndpoints).values({ name: "Dup", provider: "openrouter", baseUrl: "https://openrouter.ai/api" })).rejects.toThrow();
   });
 });

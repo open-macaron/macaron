@@ -96,8 +96,8 @@ function repoConfig(compact: boolean): RepoConfig {
     fallback: false,
     bots: [],
     harness: "claude",
-    model: "anthropic/claude-sonnet-5.5",
-    fastModel: "anthropic/claude-haiku-5.5",
+    model: "claude-sonnet-5.5",
+    fastModel: "claude-haiku-5.5",
     runsOn: "ubuntu-24.04",
     draftPr: true,
     compact,
@@ -133,14 +133,14 @@ async function dispatched(mode: "reproduce" | "full_review" = "reproduce") {
   const number = ++issue;
   const kind = mode === "reproduce" ? "issue" : "pull";
   const thread = await runs.thread("org-x/repo-a", number, kind);
-  const review = { pull: number, baseSha: "b".repeat(40), headSha: "c".repeat(40), rules: [], skipped: [], knowledgeCommit: null, model: "anthropic/claude-haiku-5.5" };
+  const review = { pull: number, baseSha: "b".repeat(40), headSha: "c".repeat(40), rules: [], skipped: [], knowledgeCommit: null, model: "claude-haiku-5.5" };
   const created = await runs.createRun({
     threadId: thread.id,
     ticket: Ticket.parse(`t_${String(number).padStart(43, "2")}`),
     mode,
     harness: "claude",
-    model: "anthropic/claude-sonnet-5.5",
-    fastModel: "anthropic/claude-haiku-5.5",
+    model: "claude-sonnet-5.5",
+    fastModel: "claude-haiku-5.5",
     context: runContext({ mode, number, kind, ...(mode === "full_review" ? { review } : {}) }),
     route:
       mode === "reproduce"

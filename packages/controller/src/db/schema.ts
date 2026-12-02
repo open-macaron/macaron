@@ -387,7 +387,8 @@ export const llmEndpoints = pgTable(
     name: text("name").notNull(),
     /** Never changes, like the base URL. */
     provider: endpointProvider("provider").notNull().default("generic"),
-    baseUrl: text("base_url").notNull().unique(),
+    /** One endpoint per base URL and provider: a generic endpoint at a provider's own URL doesn't stop that provider's. */
+    baseUrl: text("base_url").notNull(),
     enabled: boolean("enabled").notNull().default(true),
     pricingNote: text("pricing_note"),
     /** The models runs use when a key picks none; one of the endpoint's own (composite keys). */
@@ -399,6 +400,7 @@ export const llmEndpoints = pgTable(
     updatedAt: updatedAt(),
   },
   (table): PgTableExtraConfigValue[] => [
+    uniqueIndex("llm_endpoints_provider_base_url").on(table.provider, table.baseUrl),
     foreignKey({ name: "llm_endpoints_default_model_fkey", columns: [table.id, table.defaultModelId], foreignColumns: [llmEndpointModels.endpointId, llmEndpointModels.id] }).onDelete("restrict"),
     foreignKey({ name: "llm_endpoints_default_fast_model_fkey", columns: [table.id, table.defaultFastModelId], foreignColumns: [llmEndpointModels.endpointId, llmEndpointModels.id] }).onDelete("restrict"),
   ],
