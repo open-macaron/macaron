@@ -2,21 +2,22 @@
   import KeyRoundIcon from "@lucide/svelte/icons/key-round";
   import ServerOffIcon from "@lucide/svelte/icons/server-off";
   import ShieldCheckIcon from "@lucide/svelte/icons/shield-check";
-  import StatusBadge from "#lib/components/admin/status-badge.svelte";
+  import StarOffIcon from "@lucide/svelte/icons/star-off";
   import PageHeader from "#lib/components/shell/page-header.svelte";
   import * as Alert from "#lib/components/ui/alert/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
   import * as Card from "#lib/components/ui/card/index.js";
   import * as Empty from "#lib/components/ui/empty/index.js";
   import { Skeleton } from "#lib/components/ui/skeleton/index.js";
-  import { formatDate } from "#lib/format.js";
-  import DeleteKey from "./delete-key.svelte";
-  import KeyDialog from "./key-dialog.svelte";
+  import AddKeyDialog from "./add-key-dialog.svelte";
+  import KeyCard from "./key-card.svelte";
   import KeyHistory from "./key-history.svelte";
-  import { getModels, getMonth, getMyKey } from "./key.remote.ts";
+  import KeyTargets from "./key-targets.svelte";
+  import { getModels, getMyKeys } from "./key.remote.ts";
   import ModelPreference from "./model-preference.svelte";
-  import MonthlyCap from "./monthly-cap.svelte";
-  import MonthlyTokenCap from "./monthly-token-cap.svelte";
+
+  /** As the controller's MAX_LLM_KEYS. */
+  const MAX_KEYS = 10;
 
   // Bumped after a change: the history starts again from its newest page.
   let historyVersion = $state(0);
@@ -25,10 +26,10 @@
   };
 </script>
 
-<PageHeader title="LLM key" description="The endpoint and key that pay for the runs you ask for, and how much they may spend." />
+<PageHeader title="LLM keys" description="The endpoints and keys that pay for the runs you ask for, which one pays where, and how much each may spend." />
 
 <svelte:boundary>
-  {@const mine = await getMyKey()}
+  {@const mine = await getMyKeys()}
   {#if !mine.storage}
     <Alert.Root variant="destructive">
       <ServerOffIcon />
@@ -36,8 +37,8 @@
       <Alert.Description>This deployment has no encryption key for users' keys. Ask an administrator.</Alert.Description>
     </Alert.Root>
   {/if}
-  <Card.Root>
-    {#if mine.key === null}
+  {#if mine.keys.length === 0}
+    <Card.Root>
       <Card.Content>
         <Empty.Root>
           <Empty.Header>
@@ -49,68 +50,35 @@
           </Empty.Header>
           {#if mine.storage && mine.endpoints.length > 0}
             <Empty.Content>
-              <KeyDialog endpoints={mine.endpoints} selected={undefined} freshUntil={mine.freshUntil} replacing={false} onSaved={changed} />
+              <AddKeyDialog endpoints={mine.endpoints} freshUntil={mine.freshUntil} first={true} onSaved={changed} />
             </Empty.Content>
           {/if}
         </Empty.Root>
       </Card.Content>
-    {:else}
-      {@const llmKey = mine.key}
-      <Card.Header>
-        <Card.Title>{llmKey.endpoint.name}</Card.Title>
-        <Card.Description class="font-mono text-xs">{llmKey.endpoint.baseUrl}</Card.Description>
-        <Card.Action class="flex gap-2">
-          {#if mine.storage && mine.endpoints.length > 0}
-            <KeyDialog endpoints={mine.endpoints} selected={llmKey.endpoint.enabled ? llmKey.endpoint.id : undefined} freshUntil={mine.freshUntil} replacing={true} onSaved={changed} />
-          {/if}
-          <DeleteKey {llmKey} freshUntil={mine.freshUntil} onDeleted={changed} />
-        </Card.Action>
-      </Card.Header>
-      <Card.Content class="grid gap-4">
-        <dl class="grid gap-x-8 gap-y-3 text-sm sm:grid-cols-3">
-          <div class="grid gap-1">
-            <dt class="text-muted-foreground">Key</dt>
-            <dd class="font-mono">••••••••{llmKey.last4}</dd>
-          </div>
-          <div class="grid gap-1">
-            <dt class="text-muted-foreground">Status</dt>
-            <dd>
-              {#if !llmKey.endpoint.enabled}
-                <StatusBadge tone="inactive" label="Endpoint disabled" />
-              {:else if llmKey.status === "rejected"}
-                <StatusBadge tone="danger" label="Refused by the endpoint" />
-              {:else}
-                <StatusBadge tone="success" label="Valid" />
-              {/if}
-            </dd>
-          </div>
-          <div class="grid gap-1">
-            <dt class="text-muted-foreground">Last checked</dt>
-            <dd>{formatDate(llmKey.validatedAt)}</dd>
-          </div>
-        </dl>
-        {#if !llmKey.endpoint.enabled}
-          <Alert.Root variant="destructive">
-            <Alert.Description>An administrator disabled {llmKey.endpoint.name}: the bot can't use this key. Save a key for another endpoint.</Alert.Description>
-          </Alert.Root>
-        {:else if llmKey.status === "rejected"}
-          <Alert.Root variant="destructive">
-            <Alert.Description>{llmKey.endpoint.name} refused this key during a run. Save it again, or another one.</Alert.Description>
-          </Alert.Root>
-        {/if}
-        {#if llmKey.endpoint.pricingNote !== null}
-          <p class="text-sm text-muted-foreground">{llmKey.endpoint.pricingNote}</p>
-        {/if}
-      </Card.Content>
+    </Card.Root>
+  {:else}
+    {#if !mine.keys.some((key) => key.isDefault)}
+      <Alert.Root variant="destructive">
+        <StarOffIcon />
+        <Alert.Title>You have no default key</Alert.Title>
+        <Alert.Description>The bot refuses your runs on every repository your keys aren't set for. Make one of your keys the default.</Alert.Description>
+      </Alert.Root>
     {/if}
-  </Card.Root>
+    {#each mine.keys as llmKey (llmKey.id)}
+      <KeyCard {llmKey} {mine} onChanged={changed} />
+    {/each}
+    {#if mine.storage && mine.endpoints.length > 0 && mine.keys.length < MAX_KEYS}
+      <div><AddKeyDialog endpoints={mine.endpoints} freshUntil={mine.freshUntil} first={false} onSaved={changed} /></div>
+    {/if}
+    <KeyTargets keys={mine.keys} />
+  {/if}
   {#snippet pending()}
     <Card.Root><Card.Content class="grid gap-3"><Skeleton class="h-5 w-48" /><Skeleton class="h-4 w-72" /></Card.Content></Card.Root>
   {/snippet}
   {#snippet failed(error, reset)}
     <Empty.Root>
       <Empty.Header>
-        <Empty.Title>Your key could not be loaded</Empty.Title>
+        <Empty.Title>Your keys could not be loaded</Empty.Title>
         <Empty.Description>{error instanceof Error ? error.message : "Try again in a moment."}</Empty.Description>
       </Empty.Header>
       <Empty.Content><Button variant="outline" onclick={reset}>Try again</Button></Empty.Content>
@@ -134,39 +102,21 @@
   {/snippet}
 </svelte:boundary>
 
-<svelte:boundary>
-  {@const month = await getMonth()}
-  <MonthlyCap {month} />
-  <MonthlyTokenCap {month} />
-  {#snippet pending()}
-    <Card.Root><Card.Content class="grid gap-3"><Skeleton class="h-5 w-40" /><Skeleton class="h-2 w-full" /></Card.Content></Card.Root>
-  {/snippet}
-  {#snippet failed(error, reset)}
-    <Empty.Root>
-      <Empty.Header>
-        <Empty.Title>Your monthly caps could not be loaded</Empty.Title>
-        <Empty.Description>{error instanceof Error ? error.message : "Try again in a moment."}</Empty.Description>
-      </Empty.Header>
-      <Empty.Content><Button variant="outline" onclick={reset}>Try again</Button></Empty.Content>
-    </Empty.Root>
-  {/snippet}
-</svelte:boundary>
-
 <Alert.Root>
   <ShieldCheckIcon />
-  <Alert.Title>How your key is protected</Alert.Title>
+  <Alert.Title>How your keys are protected</Alert.Title>
   <Alert.Description>
     <p>
-      It is encrypted (AES-256-GCM) before it is stored, under a key kept outside the database. It is never shown again, never logged, and never given to the machines that run the bot: each run gets a short-lived key with its own budget.
+      Each is encrypted (AES-256-GCM) before it is stored, under a key kept outside the database. It is never shown again, never logged, and never given to the machines that run the bot: each run gets a short-lived key with its own budget.
     </p>
-    <p>The administrators of the cluster macaron runs on can read its secrets, so they could decrypt it. Use a key you may revoke, and revoke it if you stop using macaron.</p>
+    <p>The administrators of the cluster macaron runs on can read its secrets, so they could decrypt them. Use keys you may revoke, and revoke them if you stop using macaron.</p>
   </Alert.Description>
 </Alert.Root>
 
 <Card.Root class="gap-0 py-0">
   <Card.Header class="border-b py-4">
     <Card.Title>History</Card.Title>
-    <Card.Description>Every change to your key, and every run it paid for.</Card.Description>
+    <Card.Description>Every change to your keys, and every run they paid for.</Card.Description>
   </Card.Header>
   {#key historyVersion}
     <KeyHistory />

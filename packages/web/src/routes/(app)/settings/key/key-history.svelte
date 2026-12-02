@@ -46,7 +46,7 @@
       <Empty.Header>
         <Empty.Media variant="icon"><HistoryIcon /></Empty.Media>
         <Empty.Title>No history yet</Empty.Title>
-        <Empty.Description>Every change to your key, and every run it pays for, is listed here.</Empty.Description>
+        <Empty.Description>Every change to your keys, and every run they pay for, is listed here.</Empty.Description>
       </Empty.Header>
     </Empty.Root>
   {:else}
@@ -66,7 +66,10 @@
           <Table.Row>
             <Table.Cell class="ps-6 text-muted-foreground tabular-nums">{formatDateTime(event.at)}</Table.Cell>
             <Table.Cell><Badge variant={kind.variant}>{kind.label}</Badge></Table.Cell>
-            <Table.Cell class="font-mono text-xs">{event.last4 === null ? "" : `…${event.last4}`}</Table.Cell>
+            <Table.Cell>
+              {event.keyName ?? ""}
+              {#if event.last4 !== null}<span class="font-mono text-xs text-muted-foreground">…{event.last4}</span>{/if}
+            </Table.Cell>
             <Table.Cell>{event.endpointName ?? ""}</Table.Cell>
             <Table.Cell class="pe-6 whitespace-normal text-muted-foreground">
               {#if event.thread !== null}

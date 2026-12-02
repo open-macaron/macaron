@@ -34,7 +34,7 @@ export const navigation: readonly NavSection[] = [
   },
   {
     label: "Settings",
-    items: [{ title: "LLM key", route: "/(app)/settings/key", icon: KeyRoundIcon }],
+    items: [{ title: "LLM keys", route: "/(app)/settings/key", icon: KeyRoundIcon }],
   },
   {
     label: "Administration",

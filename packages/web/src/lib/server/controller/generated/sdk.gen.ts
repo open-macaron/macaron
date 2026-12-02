@@ -4,8 +4,8 @@ import * as z from 'zod';
 
 import { client } from './client.gen.ts';
 import type { Client, ClientMeta, Options as Options2, RequestResult, TDataShape } from './client/index.ts';
-import type { ApproveEndpointData, ApproveEndpointErrors, ApproveEndpointResponses, CompleteMyOnboardingData, CompleteMyOnboardingErrors, CompleteMyOnboardingResponses, CreateInvitationData, CreateInvitationErrors, CreateInvitationResponses, DeleteMyLlmKeyData, DeleteMyLlmKeyErrors, DeleteMyLlmKeyResponses, GetMeData, GetMeErrors, GetMeResponses, GetModelStatsData, GetModelStatsErrors, GetModelStatsResponses, GetMyLlmKeyData, GetMyLlmKeyErrors, GetMyLlmKeyEventsData, GetMyLlmKeyEventsErrors, GetMyLlmKeyEventsResponses, GetMyLlmKeyResponses, GetMyModelsData, GetMyModelsErrors, GetMyModelsResponses, GetMyMonthData, GetMyMonthErrors, GetMyMonthResponses, GetMyUsageData, GetMyUsageErrors, GetMyUsageResponses, ListEndpointsData, ListEndpointsResponses, ListInvitationsData, ListInvitationsErrors, ListInvitationsResponses, ListOrgsData, ListOrgsErrors, ListOrgsResponses, ListRefusalsData, ListRefusalsErrors, ListRefusalsResponses, ListRunsData, ListRunsErrors, ListRunsResponses, ListUsersData, ListUsersResponses, RevokeInvitationData, RevokeInvitationResponses, SaveMyLlmKeyData, SaveMyLlmKeyErrors, SaveMyLlmKeyResponses, SetEndpointEnabledData, SetEndpointEnabledErrors, SetEndpointEnabledResponses, SetMyModelsData, SetMyModelsErrors, SetMyModelsResponses, SetMyMonthlyCapData, SetMyMonthlyCapErrors, SetMyMonthlyCapResponses, SetMyMonthlyTokenCapData, SetMyMonthlyTokenCapErrors, SetMyMonthlyTokenCapResponses, SetUserCapabilitiesData, SetUserCapabilitiesErrors, SetUserCapabilitiesResponses } from './types.gen.ts';
-import { zApproveEndpointBody, zApproveEndpointResponse, zCompleteMyOnboardingResponse, zCreateInvitationBody, zCreateInvitationResponse, zDeleteMyLlmKeyResponse, zGetMeResponse, zGetModelStatsQuery, zGetModelStatsResponse, zGetMyLlmKeyEventsQuery, zGetMyLlmKeyEventsResponse, zGetMyLlmKeyResponse, zGetMyModelsResponse, zGetMyMonthResponse, zGetMyUsageQuery, zGetMyUsageResponse, zListEndpointsResponse, zListInvitationsResponse, zListOrgsQuery, zListOrgsResponse, zListRefusalsQuery, zListRefusalsResponse, zListRunsQuery, zListRunsResponse, zListUsersResponse, zRevokeInvitationPath, zRevokeInvitationResponse, zSaveMyLlmKeyBody, zSaveMyLlmKeyResponse, zSetEndpointEnabledBody, zSetEndpointEnabledPath, zSetEndpointEnabledResponse, zSetMyModelsBody, zSetMyModelsResponse, zSetMyMonthlyCapBody, zSetMyMonthlyCapResponse, zSetMyMonthlyTokenCapBody, zSetMyMonthlyTokenCapResponse, zSetUserCapabilitiesBody, zSetUserCapabilitiesPath, zSetUserCapabilitiesResponse } from './zod.gen.ts';
+import type { AddMyLlmKeyData, AddMyLlmKeyErrors, AddMyLlmKeyResponses, ApproveEndpointData, ApproveEndpointErrors, ApproveEndpointResponses, CompleteMyOnboardingData, CompleteMyOnboardingErrors, CompleteMyOnboardingResponses, CreateInvitationData, CreateInvitationErrors, CreateInvitationResponses, DeleteMyLlmKeyData, DeleteMyLlmKeyErrors, DeleteMyLlmKeyResponses, GetMeData, GetMeErrors, GetMeResponses, GetModelStatsData, GetModelStatsErrors, GetModelStatsResponses, GetMyLlmKeyEventsData, GetMyLlmKeyEventsErrors, GetMyLlmKeyEventsResponses, GetMyLlmKeysData, GetMyLlmKeysErrors, GetMyLlmKeysResponses, GetMyModelsData, GetMyModelsErrors, GetMyModelsResponses, GetMyUsageData, GetMyUsageErrors, GetMyUsageResponses, ListEndpointsData, ListEndpointsResponses, ListInvitationsData, ListInvitationsErrors, ListInvitationsResponses, ListOrgsData, ListOrgsErrors, ListOrgsResponses, ListRefusalsData, ListRefusalsErrors, ListRefusalsResponses, ListRunsData, ListRunsErrors, ListRunsResponses, ListUsersData, ListUsersResponses, RemoveMyLlmKeyTargetData, RemoveMyLlmKeyTargetErrors, RemoveMyLlmKeyTargetResponses, ReplaceMyLlmKeyData, ReplaceMyLlmKeyErrors, ReplaceMyLlmKeyResponses, RevokeInvitationData, RevokeInvitationResponses, SetEndpointEnabledData, SetEndpointEnabledErrors, SetEndpointEnabledResponses, SetMyLlmKeyTargetData, SetMyLlmKeyTargetErrors, SetMyLlmKeyTargetResponses, SetMyModelsData, SetMyModelsErrors, SetMyModelsResponses, SetUserCapabilitiesData, SetUserCapabilitiesErrors, SetUserCapabilitiesResponses, UpdateMyLlmKeyData, UpdateMyLlmKeyErrors, UpdateMyLlmKeyResponses } from './types.gen.ts';
+import { zAddMyLlmKeyBody, zAddMyLlmKeyResponse, zApproveEndpointBody, zApproveEndpointResponse, zCompleteMyOnboardingResponse, zCreateInvitationBody, zCreateInvitationResponse, zDeleteMyLlmKeyPath, zDeleteMyLlmKeyResponse, zGetMeResponse, zGetModelStatsQuery, zGetModelStatsResponse, zGetMyLlmKeyEventsQuery, zGetMyLlmKeyEventsResponse, zGetMyLlmKeysResponse, zGetMyModelsResponse, zGetMyUsageQuery, zGetMyUsageResponse, zListEndpointsResponse, zListInvitationsResponse, zListOrgsQuery, zListOrgsResponse, zListRefusalsQuery, zListRefusalsResponse, zListRunsQuery, zListRunsResponse, zListUsersResponse, zRemoveMyLlmKeyTargetQuery, zRemoveMyLlmKeyTargetResponse, zReplaceMyLlmKeyBody, zReplaceMyLlmKeyPath, zReplaceMyLlmKeyResponse, zRevokeInvitationPath, zRevokeInvitationResponse, zSetEndpointEnabledBody, zSetEndpointEnabledPath, zSetEndpointEnabledResponse, zSetMyLlmKeyTargetBody, zSetMyLlmKeyTargetResponse, zSetMyModelsBody, zSetMyModelsResponse, zSetUserCapabilitiesBody, zSetUserCapabilitiesPath, zSetUserCapabilitiesResponse, zUpdateMyLlmKeyBody, zUpdateMyLlmKeyPath, zUpdateMyLlmKeyResponse } from './zod.gen.ts';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -79,59 +79,40 @@ export const getMyUsage = <ThrowOnError extends boolean = false>(options?: Optio
 });
 
 /**
- * Delete the signed-in user's LLM key
+ * The signed-in user's LLM keys (never the keys themselves), what they pay for, and the endpoints they may pick
  */
-export const deleteMyLlmKey = <ThrowOnError extends boolean = false>(options?: Options<DeleteMyLlmKeyData, ThrowOnError>): RequestResult<DeleteMyLlmKeyResponses, DeleteMyLlmKeyErrors, ThrowOnError> => (options?.client ?? client).delete<DeleteMyLlmKeyResponses, DeleteMyLlmKeyErrors, ThrowOnError>({
+export const getMyLlmKeys = <ThrowOnError extends boolean = false>(options?: Options<GetMyLlmKeysData, ThrowOnError>): RequestResult<GetMyLlmKeysResponses, GetMyLlmKeysErrors, ThrowOnError> => (options?.client ?? client).get<GetMyLlmKeysResponses, GetMyLlmKeysErrors, ThrowOnError>({
     requestValidator: async (data) => await z.object({
         body: z.never().optional(),
         path: z.never().optional(),
         query: z.never().optional()
     }).parseAsync(data),
-    responseValidator: async (data) => await zDeleteMyLlmKeyResponse.parseAsync(data),
+    responseValidator: async (data) => await zGetMyLlmKeysResponse.parseAsync(data),
     security: [{
             in: 'cookie',
             name: '__Secure-macaron.session_token',
             type: 'apiKey'
         }],
-    url: '/v1/me/llm-key',
+    url: '/v1/me/llm-keys',
     ...options
 });
 
 /**
- * The signed-in user's LLM key (never the key itself) and the endpoints they may pick
+ * Check a new key against its endpoint, then seal and store it; the first becomes the default
  */
-export const getMyLlmKey = <ThrowOnError extends boolean = false>(options?: Options<GetMyLlmKeyData, ThrowOnError>): RequestResult<GetMyLlmKeyResponses, GetMyLlmKeyErrors, ThrowOnError> => (options?.client ?? client).get<GetMyLlmKeyResponses, GetMyLlmKeyErrors, ThrowOnError>({
+export const addMyLlmKey = <ThrowOnError extends boolean = false>(options: Options<AddMyLlmKeyData, ThrowOnError>): RequestResult<AddMyLlmKeyResponses, AddMyLlmKeyErrors, ThrowOnError> => (options.client ?? client).post<AddMyLlmKeyResponses, AddMyLlmKeyErrors, ThrowOnError>({
     requestValidator: async (data) => await z.object({
-        body: z.never().optional(),
+        body: zAddMyLlmKeyBody,
         path: z.never().optional(),
         query: z.never().optional()
     }).parseAsync(data),
-    responseValidator: async (data) => await zGetMyLlmKeyResponse.parseAsync(data),
+    responseValidator: async (data) => await zAddMyLlmKeyResponse.parseAsync(data),
     security: [{
             in: 'cookie',
             name: '__Secure-macaron.session_token',
             type: 'apiKey'
         }],
-    url: '/v1/me/llm-key',
-    ...options
-});
-
-/**
- * Check a key against its endpoint, then seal and store it, replacing the previous one
- */
-export const saveMyLlmKey = <ThrowOnError extends boolean = false>(options: Options<SaveMyLlmKeyData, ThrowOnError>): RequestResult<SaveMyLlmKeyResponses, SaveMyLlmKeyErrors, ThrowOnError> => (options.client ?? client).put<SaveMyLlmKeyResponses, SaveMyLlmKeyErrors, ThrowOnError>({
-    requestValidator: async (data) => await z.object({
-        body: zSaveMyLlmKeyBody,
-        path: z.never().optional(),
-        query: z.never().optional()
-    }).parseAsync(data),
-    responseValidator: async (data) => await zSaveMyLlmKeyResponse.parseAsync(data),
-    security: [{
-            in: 'cookie',
-            name: '__Secure-macaron.session_token',
-            type: 'apiKey'
-        }],
-    url: '/v1/me/llm-key',
+    url: '/v1/me/llm-keys',
     ...options,
     headers: {
         'Content-Type': 'application/json',
@@ -140,7 +121,114 @@ export const saveMyLlmKey = <ThrowOnError extends boolean = false>(options: Opti
 });
 
 /**
- * The history of the signed-in user's key, newest first
+ * Delete one of the signed-in user's LLM keys; what it paid for falls back to the default
+ */
+export const deleteMyLlmKey = <ThrowOnError extends boolean = false>(options: Options<DeleteMyLlmKeyData, ThrowOnError>): RequestResult<DeleteMyLlmKeyResponses, DeleteMyLlmKeyErrors, ThrowOnError> => (options.client ?? client).delete<DeleteMyLlmKeyResponses, DeleteMyLlmKeyErrors, ThrowOnError>({
+    requestValidator: async (data) => await z.object({
+        body: z.never().optional(),
+        path: zDeleteMyLlmKeyPath,
+        query: z.never().optional()
+    }).parseAsync(data),
+    responseValidator: async (data) => await zDeleteMyLlmKeyResponse.parseAsync(data),
+    security: [{
+            in: 'cookie',
+            name: '__Secure-macaron.session_token',
+            type: 'apiKey'
+        }],
+    url: '/v1/me/llm-keys/{id}',
+    ...options
+});
+
+/**
+ * Rename a key, make it the default, or set or clear its monthly caps
+ */
+export const updateMyLlmKey = <ThrowOnError extends boolean = false>(options: Options<UpdateMyLlmKeyData, ThrowOnError>): RequestResult<UpdateMyLlmKeyResponses, UpdateMyLlmKeyErrors, ThrowOnError> => (options.client ?? client).patch<UpdateMyLlmKeyResponses, UpdateMyLlmKeyErrors, ThrowOnError>({
+    requestValidator: async (data) => await z.object({
+        body: zUpdateMyLlmKeyBody,
+        path: zUpdateMyLlmKeyPath,
+        query: z.never().optional()
+    }).parseAsync(data),
+    responseValidator: async (data) => await zUpdateMyLlmKeyResponse.parseAsync(data),
+    security: [{
+            in: 'cookie',
+            name: '__Secure-macaron.session_token',
+            type: 'apiKey'
+        }],
+    url: '/v1/me/llm-keys/{id}',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Check a new secret for a saved key, then seal it in its place; its name, targets and caps stay
+ */
+export const replaceMyLlmKey = <ThrowOnError extends boolean = false>(options: Options<ReplaceMyLlmKeyData, ThrowOnError>): RequestResult<ReplaceMyLlmKeyResponses, ReplaceMyLlmKeyErrors, ThrowOnError> => (options.client ?? client).put<ReplaceMyLlmKeyResponses, ReplaceMyLlmKeyErrors, ThrowOnError>({
+    requestValidator: async (data) => await z.object({
+        body: zReplaceMyLlmKeyBody,
+        path: zReplaceMyLlmKeyPath,
+        query: z.never().optional()
+    }).parseAsync(data),
+    responseValidator: async (data) => await zReplaceMyLlmKeyResponse.parseAsync(data),
+    security: [{
+            in: 'cookie',
+            name: '__Secure-macaron.session_token',
+            type: 'apiKey'
+        }],
+    url: '/v1/me/llm-keys/{id}',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Bill the runs on an organisation or repository to the default key again
+ */
+export const removeMyLlmKeyTarget = <ThrowOnError extends boolean = false>(options: Options<RemoveMyLlmKeyTargetData, ThrowOnError>): RequestResult<RemoveMyLlmKeyTargetResponses, RemoveMyLlmKeyTargetErrors, ThrowOnError> => (options.client ?? client).delete<RemoveMyLlmKeyTargetResponses, RemoveMyLlmKeyTargetErrors, ThrowOnError>({
+    requestValidator: async (data) => await z.object({
+        body: z.never().optional(),
+        path: z.never().optional(),
+        query: zRemoveMyLlmKeyTargetQuery
+    }).parseAsync(data),
+    responseValidator: async (data) => await zRemoveMyLlmKeyTargetResponse.parseAsync(data),
+    security: [{
+            in: 'cookie',
+            name: '__Secure-macaron.session_token',
+            type: 'apiKey'
+        }],
+    url: '/v1/me/llm-key-targets',
+    ...options
+});
+
+/**
+ * Bill the runs on an organisation or repository to one of the signed-in user's keys instead of the default
+ */
+export const setMyLlmKeyTarget = <ThrowOnError extends boolean = false>(options: Options<SetMyLlmKeyTargetData, ThrowOnError>): RequestResult<SetMyLlmKeyTargetResponses, SetMyLlmKeyTargetErrors, ThrowOnError> => (options.client ?? client).put<SetMyLlmKeyTargetResponses, SetMyLlmKeyTargetErrors, ThrowOnError>({
+    requestValidator: async (data) => await z.object({
+        body: zSetMyLlmKeyTargetBody,
+        path: z.never().optional(),
+        query: z.never().optional()
+    }).parseAsync(data),
+    responseValidator: async (data) => await zSetMyLlmKeyTargetResponse.parseAsync(data),
+    security: [{
+            in: 'cookie',
+            name: '__Secure-macaron.session_token',
+            type: 'apiKey'
+        }],
+    url: '/v1/me/llm-key-targets',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * The history of the signed-in user's keys, newest first
  */
 export const getMyLlmKeyEvents = <ThrowOnError extends boolean = false>(options?: Options<GetMyLlmKeyEventsData, ThrowOnError>): RequestResult<GetMyLlmKeyEventsResponses, GetMyLlmKeyEventsErrors, ThrowOnError> => (options?.client ?? client).get<GetMyLlmKeyEventsResponses, GetMyLlmKeyEventsErrors, ThrowOnError>({
     requestValidator: async (data) => await z.object({
@@ -154,7 +242,7 @@ export const getMyLlmKeyEvents = <ThrowOnError extends boolean = false>(options?
             name: '__Secure-macaron.session_token',
             type: 'apiKey'
         }],
-    url: '/v1/me/llm-key/events',
+    url: '/v1/me/llm-keys/events',
     ...options
 });
 
@@ -193,71 +281,6 @@ export const setMyModels = <ThrowOnError extends boolean = false>(options: Optio
             type: 'apiKey'
         }],
     url: '/v1/me/models',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * The signed-in user's monthly cap, and what their key was billed this month
- */
-export const getMyMonth = <ThrowOnError extends boolean = false>(options?: Options<GetMyMonthData, ThrowOnError>): RequestResult<GetMyMonthResponses, GetMyMonthErrors, ThrowOnError> => (options?.client ?? client).get<GetMyMonthResponses, GetMyMonthErrors, ThrowOnError>({
-    requestValidator: async (data) => await z.object({
-        body: z.never().optional(),
-        path: z.never().optional(),
-        query: z.never().optional()
-    }).parseAsync(data),
-    responseValidator: async (data) => await zGetMyMonthResponse.parseAsync(data),
-    security: [{
-            in: 'cookie',
-            name: '__Secure-macaron.session_token',
-            type: 'apiKey'
-        }],
-    url: '/v1/me/month',
-    ...options
-});
-
-/**
- * Set or clear the signed-in user's monthly cap
- */
-export const setMyMonthlyCap = <ThrowOnError extends boolean = false>(options: Options<SetMyMonthlyCapData, ThrowOnError>): RequestResult<SetMyMonthlyCapResponses, SetMyMonthlyCapErrors, ThrowOnError> => (options.client ?? client).put<SetMyMonthlyCapResponses, SetMyMonthlyCapErrors, ThrowOnError>({
-    requestValidator: async (data) => await z.object({
-        body: zSetMyMonthlyCapBody,
-        path: z.never().optional(),
-        query: z.never().optional()
-    }).parseAsync(data),
-    responseValidator: async (data) => await zSetMyMonthlyCapResponse.parseAsync(data),
-    security: [{
-            in: 'cookie',
-            name: '__Secure-macaron.session_token',
-            type: 'apiKey'
-        }],
-    url: '/v1/me/monthly-cap',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * Set or clear the signed-in user's monthly token cap on free models
- */
-export const setMyMonthlyTokenCap = <ThrowOnError extends boolean = false>(options: Options<SetMyMonthlyTokenCapData, ThrowOnError>): RequestResult<SetMyMonthlyTokenCapResponses, SetMyMonthlyTokenCapErrors, ThrowOnError> => (options.client ?? client).put<SetMyMonthlyTokenCapResponses, SetMyMonthlyTokenCapErrors, ThrowOnError>({
-    requestValidator: async (data) => await z.object({
-        body: zSetMyMonthlyTokenCapBody,
-        path: z.never().optional(),
-        query: z.never().optional()
-    }).parseAsync(data),
-    responseValidator: async (data) => await zSetMyMonthlyTokenCapResponse.parseAsync(data),
-    security: [{
-            in: 'cookie',
-            name: '__Secure-macaron.session_token',
-            type: 'apiKey'
-        }],
-    url: '/v1/me/monthly-token-cap',
     ...options,
     headers: {
         'Content-Type': 'application/json',

@@ -16,17 +16,24 @@
   import { Skeleton } from "#lib/components/ui/skeleton/index.js";
   import RunsTable from "#lib/components/usage/runs-table.svelte";
   import { formatTokens, formatUsd } from "#lib/format.js";
-  import type { MyLlmKey } from "#lib/keys/forms.js";
+  import type { KeyMonth, MyLlmKeys } from "#lib/keys/forms.js";
   import { getMe, getUsage } from "./me.remote.ts";
   import { Progress } from "#lib/components/ui/progress/index.js";
   import OnboardingDialog from "./onboarding/onboarding-dialog.svelte";
-  import { getMonth, getMyKey } from "./settings/key/key.remote.ts";
-  /** Why the bot can't run for this user now, or undefined when their key is usable. */
-  function keyProblem(mine: MyLlmKey): string | undefined {
-    if (mine.key === null) return "Every run is billed to the LLM key of whoever asks for it, and you haven't saved one.";
-    if (!mine.key.endpoint.enabled) return `An administrator disabled ${mine.key.endpoint.name}, the endpoint of your key.`;
-    if (mine.key.status === "rejected") return `${mine.key.endpoint.name} refused your key.`;
+  import { getMyKeys } from "./settings/key/key.remote.ts";
+  /** Why the bot can't run for this user now, or undefined when their default key is usable. */
+  function keyProblem(mine: MyLlmKeys): string | undefined {
+    if (mine.keys.length === 0) return "Every run is billed to the LLM key of whoever asks for it, and you haven't saved one.";
+    const fallback = mine.keys.find((key) => key.isDefault);
+    if (fallback === undefined) return "None of your keys is the default, so it refuses your runs on every repository your keys aren't set for.";
+    if (!fallback.endpoint.enabled) return `An administrator disabled ${fallback.endpoint.name}, the endpoint of your default key "${fallback.name}".`;
+    if (fallback.status === "rejected") return `${fallback.endpoint.name} refused your default key "${fallback.name}".`;
     return undefined;
+  }
+
+  /** This month across all the user's keys; each key's caps are on the key page. */
+  function total(mine: MyLlmKeys): Pick<KeyMonth, "spentUsd" | "tokensUsed"> {
+    return { spentUsd: mine.keys.reduce((sum, key) => sum + key.month.spentUsd, 0), tokensUsed: mine.keys.reduce((sum, key) => sum + key.month.tokensUsed, 0) };
   }
 </script>
 
@@ -40,15 +47,17 @@
 </PageHeader>
 
 <svelte:boundary>
-  {@const [me, usage, mine, month] = await Promise.all([getMe(), getUsage({ limit: 5 }), getMyKey(), getMonth()])}
+  {@const [me, usage, mine] = await Promise.all([getMe(), getUsage({ limit: 5 }), getMyKeys()])}
   {@const problem = keyProblem(mine)}
+  {@const month = total(mine)}
+  {@const fallback = mine.keys.find((key) => key.isDefault)}
   <OnboardingDialog onboarded={me.onboardedAt !== null} />
   {#if problem !== undefined}
     <Alert.Root variant="destructive">
       <KeyRoundIcon />
       <Alert.Title>The bot can't run for you yet</Alert.Title>
-      <Alert.Description>{problem} Until you save a working key, it answers your mentions with a refusal.</Alert.Description>
-      <Button href={resolve("/(app)/settings/key")} size="sm" class="col-start-2 mt-2 w-fit">Save your key</Button>
+      <Alert.Description>{problem} Until then, it answers your mentions with a refusal.</Alert.Description>
+      <Button href={resolve("/(app)/settings/key")} size="sm" class="col-start-2 mt-2 w-fit">Set up your keys</Button>
     </Alert.Root>
   {/if}
   <div class="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
@@ -59,11 +68,11 @@
         <Card.Action><CircleDollarSignIcon class="size-4 text-muted-foreground" /></Card.Action>
       </Card.Header>
       <Card.Content class="grid gap-2">
-        {#if month.monthlyCapUsd !== null}
-          <Progress value={Math.min(100, ((month.spentUsd + month.reservedUsd) / month.monthlyCapUsd) * 100)} aria-label="Share of your monthly cap used" />
-          <p class="text-xs text-muted-foreground">Of your {formatUsd(month.monthlyCapUsd)} monthly cap, estimated at list prices.</p>
+        {#if fallback !== undefined && fallback.month.monthlyCapUsd !== null}
+          <Progress value={Math.min(100, ((fallback.month.spentUsd + fallback.month.reservedUsd) / fallback.month.monthlyCapUsd) * 100)} aria-label="Share of your default key's monthly cap used" />
+          <p class="text-xs text-muted-foreground">Across your keys, estimated at list prices. The bar is your default key "{fallback.name}" against its {formatUsd(fallback.month.monthlyCapUsd)} monthly cap.</p>
         {:else}
-          <p class="text-xs text-muted-foreground">Billed to your key, estimated at list prices. <a class="underline underline-offset-4" href={resolve("/(app)/settings/key")}>Set a monthly cap</a>.</p>
+          <p class="text-xs text-muted-foreground">Across your keys, estimated at list prices. <a class="underline underline-offset-4" href={resolve("/(app)/settings/key")}>Set a monthly cap on each</a>.</p>
         {/if}
       </Card.Content>
     </Card.Root>
@@ -75,11 +84,11 @@
         <Card.Action><CoinsIcon class="size-4 text-muted-foreground" /></Card.Action>
       </Card.Header>
       <Card.Content class="grid gap-2">
-        {#if month.monthlyTokenCap !== null}
-          <Progress value={Math.min(100, ((month.tokensUsed + month.tokensReserved) / month.monthlyTokenCap) * 100)} aria-label="Share of your monthly token cap used" />
-          <p class="text-xs text-muted-foreground">Of your {formatTokens(month.monthlyTokenCap)} monthly token cap, on free models.</p>
+        {#if fallback !== undefined && fallback.month.monthlyTokenCap !== null}
+          <Progress value={Math.min(100, ((fallback.month.tokensUsed + fallback.month.tokensReserved) / fallback.month.monthlyTokenCap) * 100)} aria-label="Share of your default key's monthly token cap used" />
+          <p class="text-xs text-muted-foreground">Used by your runs on free models. The bar is your default key "{fallback.name}" against its {formatTokens(fallback.month.monthlyTokenCap)} monthly token cap.</p>
         {:else}
-          <p class="text-xs text-muted-foreground">Used by your runs on free models. <a class="underline underline-offset-4" href={resolve("/(app)/settings/key")}>Set a monthly token cap</a>.</p>
+          <p class="text-xs text-muted-foreground">Used by your runs on free models. <a class="underline underline-offset-4" href={resolve("/(app)/settings/key")}>Set a monthly token cap on each key</a>.</p>
         {/if}
       </Card.Content>
     </Card.Root>

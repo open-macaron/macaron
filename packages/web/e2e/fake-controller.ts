@@ -13,10 +13,11 @@ import {
   zCreateInvitationBody,
   zCreateInvitationResponse,
   zGetMeResponse,
+  zAddMyLlmKeyBody,
+  zAddMyLlmKeyResponse,
   zGetMyLlmKeyEventsResponse,
-  zGetMyLlmKeyResponse,
+  zGetMyLlmKeysResponse,
   zGetMyModelsResponse,
-  zGetMyMonthResponse,
   zGetMyUsageResponse,
   zGetModelStatsResponse,
   zListEndpointsResponse,
@@ -25,18 +26,18 @@ import {
   zListRefusalsResponse,
   zListRunsResponse,
   zListUsersResponse,
-  zSaveMyLlmKeyBody,
-  zSaveMyLlmKeyResponse,
-  zSetMyMonthlyCapBody,
-  zSetMyMonthlyCapResponse,
-  zSetMyMonthlyTokenCapBody,
-  zSetMyMonthlyTokenCapResponse,
+  zRemoveMyLlmKeyTargetQuery,
+  zReplaceMyLlmKeyBody,
+  zReplaceMyLlmKeyResponse,
+  zSetMyLlmKeyTargetBody,
   zSetMyModelsBody,
   zSetMyModelsResponse,
   zSetEndpointEnabledBody,
   zSetEndpointEnabledResponse,
   zSetUserCapabilitiesBody,
   zSetUserCapabilitiesResponse,
+  zUpdateMyLlmKeyBody,
+  zUpdateMyLlmKeyResponse,
 } from "../src/lib/server/controller/generated/zod.gen.ts";
 import { PORTS } from "./ports.ts";
 import { FREE, PRICED } from "./pricing.ts";
@@ -44,7 +45,9 @@ import { FREE, PRICED } from "./pricing.ts";
 type User = z.infer<typeof zListUsersResponse>["users"][number];
 type Invitation = z.infer<typeof zListInvitationsResponse>["invitations"][number];
 type Endpoint = z.infer<typeof zListEndpointsResponse>["endpoints"][number];
-type LlmKey = NonNullable<z.infer<typeof zGetMyLlmKeyResponse>["key"]>;
+type LlmKey = z.infer<typeof zGetMyLlmKeysResponse>["keys"][number];
+/** A key as the fake keeps it: what it pays for and its month are worked out when it is shown. */
+type StoredKey = Omit<LlmKey, "targets" | "month"> & { monthlyCapUsd: number | null; monthlyTokenCap: number | null };
 type LlmKeyEvent = z.infer<typeof zGetMyLlmKeyEventsResponse>["events"][number];
 type Run = z.infer<typeof zGetMyUsageResponse>["runs"][number];
 type AdminRun = z.infer<typeof zListRunsResponse>["runs"][number];
@@ -67,15 +70,13 @@ interface State {
   users: User[];
   invitations: Invitation[];
   endpoints: Endpoint[];
-  /** By user id. */
-  keys: Map<string, LlmKey>;
+  /** By user id, in the order they were added. */
+  keys: Map<string, StoredKey[]>;
+  /** By user id: organisation or repository → key id. */
+  targets: Map<string, Map<string, string>>;
   /** Each user's model picks. */
   preferences: Map<string, Preference>;
   keyEvents: Map<string, LlmKeyEvent[]>;
-  /** By user id; absent for no cap. */
-  caps: Map<string, number>;
-  /** Users who changed their token cap; the others have the default. */
-  tokenCaps: Map<string, number | null>;
   /** defunkt's runs: what /v1/me/usage lists. */
   runs: Run[];
   /** Everyone's, newest first: what /v1/admin/runs lists. */
@@ -142,7 +143,14 @@ function fresh(): State {
     { id: randomUUID(), repo: "open-macaron/sandbox", number: 11, kind: "issue", author: "defunkt", authorId: 2, url: "https://github.com/open-macaron/sandbox/issues/11#issuecomment-1", reason: "@defunkt may not ask for implement: an admin grants it on the Users page", createdAt: at(-0.2) },
     { id: randomUUID(), repo: "open-macaron/macaron", number: 12, kind: "pull", author: "octocat", authorId: 583231, url: "https://github.com/open-macaron/macaron/pull/12#issuecomment-2", reason: null, createdAt: at(-3) },
   ];
-  return { users, invitations, endpoints, keys: new Map(), preferences: new Map(), keyEvents: new Map(), caps: new Map(), tokenCaps: new Map(), runs, adminRuns, refusals, onboarded: new Map(users.map((user) => [user.id, user.createdAt])), orgsBroken: false, renewals: 0 };
+  // defunkt's runs were billed to a key: theirs, saved long ago.
+  const [anthropic] = endpoints;
+  const keys = new Map<string, StoredKey[]>();
+  if (anthropic !== undefined) {
+    const endpoint = { id: anthropic.id, name: anthropic.name, baseUrl: anthropic.baseUrl, pricingNote: anthropic.pricingNote, enabled: true };
+    keys.set("usrDefunkt", [{ id: randomUUID(), name: "Personal", isDefault: true, endpoint, last4: "4321", status: "valid", validatedAt: at(-1), createdAt: at(-20), updatedAt: at(-1), monthlyCapUsd: null, monthlyTokenCap: DEFAULT_MONTHLY_TOKEN_CAP }]);
+  }
+  return { users, invitations, endpoints, keys, targets: new Map(), preferences: new Map(), keyEvents: new Map(), runs, adminRuns, refusals, onboarded: new Map(users.map((user) => [user.id, user.createdAt])), orgsBroken: false, renewals: 0 };
 }
 
 let state = fresh();
@@ -262,20 +270,6 @@ async function route(request: IncomingMessage): Promise<Reply> {
     }
     return reply(200, method === "PUT" ? zSetMyModelsResponse : zGetMyModelsResponse, { models: PRICED, free: FREE, preference: state.preferences.get(user.id) ?? {} });
   }
-  if (url.pathname === "/v1/me/month" || url.pathname === "/v1/me/monthly-cap" || url.pathname === "/v1/me/monthly-token-cap") {
-    if (method === "PUT" && url.pathname === "/v1/me/monthly-cap") {
-      const { monthlyCapUsd } = zSetMyMonthlyCapBody.parse(await readJson(request));
-      if (monthlyCapUsd === null) state.caps.delete(user.id);
-      else state.caps.set(user.id, monthlyCapUsd);
-    }
-    if (method === "PUT" && url.pathname === "/v1/me/monthly-token-cap") state.tokenCaps.set(user.id, zSetMyMonthlyTokenCapBody.parse(await readJson(request)).monthlyTokenCap);
-    const spentUsd = state.runs.reduce((sum, run) => sum + (run.costUsd ?? 0), 0);
-    const reservedUsd = state.runs.filter((run) => run.costUsd === null).length * 2;
-    const monthlyTokenCap = state.tokenCaps.has(user.id) ? (state.tokenCaps.get(user.id) ?? null) : DEFAULT_MONTHLY_TOKEN_CAP;
-    const month = { monthlyCapUsd: state.caps.get(user.id) ?? null, spentUsd, reservedUsd, monthlyTokenCap, tokensUsed: 120_000_000, tokensReserved: 0 };
-    if (method !== "PUT") return reply(200, zGetMyMonthResponse, month);
-    return reply(200, url.pathname === "/v1/me/monthly-cap" ? zSetMyMonthlyCapResponse : zSetMyMonthlyTokenCapResponse, month);
-  }
   if (user.role !== "admin") return reply(403, undefined, { error: "forbidden" });
 
   if (url.pathname === "/v1/admin/models") return reply(200, zGetModelStatsResponse, modelStats(url.searchParams.get("range") ?? "30d"));
@@ -360,44 +354,87 @@ function recordKeyEvent(user: User, event: Omit<LlmKeyEvent, "id" | "at" | "thre
   state.keyEvents.set(user.id, [{ id: randomUUID(), at: new Date().toISOString(), thread: null, ...event }, ...(state.keyEvents.get(user.id) ?? [])]);
 }
 
+const refused = (field: string, message: string): Reply => reply(409, undefined, { error: "field_refused", field, message });
+
+/** A key as the API shows it: defunkt's runs are billed to the default key. */
+function shown(user: User, key: StoredKey): LlmKey {
+  const { monthlyCapUsd, monthlyTokenCap, ...rest } = key;
+  const targets = [...(state.targets.get(user.id) ?? new Map<string, string>())].filter(([, keyId]) => keyId === key.id).map(([target]) => target).toSorted();
+  const billed = key.isDefault ? state.runs : [];
+  const month = {
+    monthlyCapUsd,
+    spentUsd: billed.reduce((sum, run) => sum + (run.costUsd ?? 0), 0),
+    reservedUsd: billed.filter((run) => run.costUsd === null).length * 2,
+    monthlyTokenCap,
+    tokensUsed: key.isDefault ? 120_000_000 : 0,
+    tokensReserved: 0,
+  };
+  return { ...rest, targets, month };
+}
+
 async function llmKeyRoute(url: URL, method: string, user: User, request: IncomingMessage): Promise<Reply> {
-  if (url.pathname === "/v1/me/llm-key/events") return reply(200, zGetMyLlmKeyEventsResponse, { events: state.keyEvents.get(user.id) ?? [], nextCursor: null });
-  if (url.pathname !== "/v1/me/llm-key") return reply(404, undefined, { error: "not_found" });
-  const enabled = state.endpoints.filter((endpoint) => endpoint.enabled);
-  if (method === "GET") {
-    const choices = enabled.map(({ id, name, baseUrl, pricingNote }) => ({ id, name, baseUrl, pricingNote }));
-    return reply(200, zGetMyLlmKeyResponse, { key: state.keys.get(user.id) ?? null, endpoints: choices, storage: true, freshUntil: freshUntil(user) });
-  }
-  if (Date.parse(freshUntil(user)) < Date.now()) return reply(403, undefined, { error: "fresh_session_required" });
-  if (method === "DELETE") {
-    const previous = state.keys.get(user.id);
-    state.keys.delete(user.id);
-    if (previous !== undefined) recordKeyEvent(user, { kind: "deleted", endpointName: previous.endpoint.name, last4: previous.last4, detail: null });
+  const keys = state.keys.get(user.id) ?? [];
+  state.keys.set(user.id, keys);
+  const targets = state.targets.get(user.id) ?? new Map<string, string>();
+  state.targets.set(user.id, targets);
+  if (url.pathname === "/v1/me/llm-keys/events") return reply(200, zGetMyLlmKeyEventsResponse, { events: state.keyEvents.get(user.id) ?? [], nextCursor: null });
+  if (url.pathname === "/v1/me/llm-key-targets") {
+    if (method === "DELETE") targets.delete(zRemoveMyLlmKeyTargetQuery.parse(Object.fromEntries(url.searchParams)).target);
+    if (method === "PUT") {
+      const body = zSetMyLlmKeyTargetBody.parse(await readJson(request));
+      if (!keys.some((key) => key.id === body.keyId)) return refused("keyId", "Choose one of your keys.");
+      targets.set(body.target.toLowerCase(), body.keyId);
+    }
     return reply(204, undefined, undefined);
   }
-  if (method !== "PUT") return reply(404, undefined, { error: "not_found" });
-  const body = zSaveMyLlmKeyBody.parse(await readJson(request));
+  const enabled = state.endpoints.filter((endpoint) => endpoint.enabled);
+  if (url.pathname === "/v1/me/llm-keys" && method === "GET") {
+    const choices = enabled.map(({ id, name, baseUrl, pricingNote }) => ({ id, name, baseUrl, pricingNote }));
+    const sorted = keys.toSorted((a, b) => Number(b.isDefault) - Number(a.isDefault) || a.name.localeCompare(b.name));
+    return reply(200, zGetMyLlmKeysResponse, { keys: sorted.map((key) => shown(user, key)), endpoints: choices, storage: true, freshUntil: freshUntil(user) });
+  }
+  const id = /^\/v1\/me\/llm-keys\/([0-9a-f-]{36})$/.exec(url.pathname)?.[1];
+  const existing = keys.find((key) => key.id === id);
+  if (url.pathname !== "/v1/me/llm-keys" && existing === undefined) return refused("id", "This key doesn't exist.");
+  if (method === "PATCH" && existing !== undefined) {
+    const body = zUpdateMyLlmKeyBody.parse(await readJson(request));
+    if (body.name !== undefined && keys.some((key) => key !== existing && key.name === body.name)) return refused("name", "You have a key with this name already.");
+    if (body.isDefault === true) for (const key of keys) key.isDefault = key === existing;
+    if (body.name !== undefined) existing.name = body.name;
+    if (body.monthlyCapUsd !== undefined) existing.monthlyCapUsd = body.monthlyCapUsd;
+    if (body.monthlyTokenCap !== undefined) existing.monthlyTokenCap = body.monthlyTokenCap;
+    return reply(200, zUpdateMyLlmKeyResponse, shown(user, existing));
+  }
+  if (Date.parse(freshUntil(user)) < Date.now()) return reply(403, undefined, { error: "fresh_session_required" });
+  if (method === "DELETE" && existing !== undefined) {
+    keys.splice(keys.indexOf(existing), 1);
+    const dropped = [...targets].filter(([, keyId]) => keyId === existing.id).map(([target]) => target);
+    for (const target of dropped) targets.delete(target);
+    recordKeyEvent(user, { kind: "deleted", keyName: existing.name, endpointName: existing.endpoint.name, last4: existing.last4, detail: dropped.length === 0 ? null : `${dropped.join(", ")} fall back to the default key` });
+    return reply(204, undefined, undefined);
+  }
+  const body = existing === undefined ? zAddMyLlmKeyBody.parse(await readJson(request)) : { name: existing.name, ...zReplaceMyLlmKeyBody.parse(await readJson(request)) };
+  if (existing === undefined && keys.some((key) => key.name === body.name)) return refused("name", "You have a key with this name already.");
   const endpoint = enabled.find((candidate) => candidate.id === body.endpointId);
-  if (endpoint === undefined) return reply(409, undefined, { error: "field_refused", field: "endpointId", message: "Choose one of the endpoints in the list." });
+  if (endpoint === undefined) return refused("endpointId", "Choose one of the endpoints in the list.");
   const last4 = body.key.slice(-4);
   // As an endpoint refusing a key: any key containing "wrong".
   if (body.key.includes("wrong")) {
-    recordKeyEvent(user, { kind: "rejected", endpointName: endpoint.name, last4, detail: "HTTP 401" });
-    return reply(409, undefined, { error: "field_refused", field: "key", message: `${endpoint.name} refused this key (HTTP 401). Check it, and that it's meant for this endpoint.` });
+    recordKeyEvent(user, { kind: "rejected", keyName: body.name, endpointName: endpoint.name, last4, detail: "HTTP 401" });
+    return refused("key", `${endpoint.name} refused this key (HTTP 401). Check it, and that it's meant for this endpoint.`);
   }
-  const previous = state.keys.get(user.id);
   const now = new Date().toISOString();
-  const saved: LlmKey = {
-    endpoint: { id: endpoint.id, name: endpoint.name, baseUrl: endpoint.baseUrl, pricingNote: endpoint.pricingNote, enabled: true },
-    last4,
-    status: "valid",
-    validatedAt: now,
-    createdAt: previous?.createdAt ?? now,
-    updatedAt: now,
-  };
-  state.keys.set(user.id, saved);
-  recordKeyEvent(user, { kind: previous === undefined ? "created" : "replaced", endpointName: endpoint.name, last4, detail: previous === undefined ? null : `replaces the key ending in ${previous.last4}` });
-  return reply(200, zSaveMyLlmKeyResponse, { key: saved, missingModels: ["claude-opus-5-5"] });
+  const fields = { endpoint: { id: endpoint.id, name: endpoint.name, baseUrl: endpoint.baseUrl, pricingNote: endpoint.pricingNote, enabled: true }, last4, status: "valid" as const, validatedAt: now, updatedAt: now };
+  if (existing !== undefined) {
+    const previous = existing.last4;
+    Object.assign(existing, fields);
+    recordKeyEvent(user, { kind: "replaced", keyName: existing.name, endpointName: endpoint.name, last4, detail: `replaces the key ending in ${previous}` });
+    return reply(200, zReplaceMyLlmKeyResponse, { key: shown(user, existing), missingModels: ["claude-opus-5-5"] });
+  }
+  const added: StoredKey = { id: randomUUID(), name: body.name, isDefault: !keys.some((key) => key.isDefault), createdAt: now, monthlyCapUsd: null, monthlyTokenCap: DEFAULT_MONTHLY_TOKEN_CAP, ...fields };
+  keys.push(added);
+  recordKeyEvent(user, { kind: "created", keyName: added.name, endpointName: endpoint.name, last4, detail: null });
+  return reply(201, zAddMyLlmKeyResponse, { key: shown(user, added), missingModels: ["claude-opus-5-5"] });
 }
 
 createServer((request, response) => {
