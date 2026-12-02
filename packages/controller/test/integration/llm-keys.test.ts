@@ -245,13 +245,13 @@ describe("LlmKeysService's targets", () => {
       ["Work", ["podman-desktop/extension-bootc"]],
       ["Personal", ["axel7083/sandbox", "podman-desktop"]],
     ]);
-    expect(await keys().keyFor("user-a", "podman-desktop/podman-desktop", SETTINGS)).toEqual({ key: { id: personal, name: "Personal" } });
-    expect(await keys().keyFor("user-a", "Podman-Desktop/Extension-Bootc", SETTINGS)).toEqual({ key: { id: work, name: "Work" } });
-    expect(await keys().keyFor("user-a", "AXEL7083/sandbox", SETTINGS)).toEqual({ key: { id: personal, name: "Personal" } });
-    expect(await keys().keyFor("user-a", "containers/podman", SETTINGS)).toEqual({ key: { id: work, name: "Work" } });
+    expect(await keys().keyFor("user-a", "podman-desktop/podman-desktop", SETTINGS)).toEqual({ key: { id: personal, name: "Personal", endpointId } });
+    expect(await keys().keyFor("user-a", "Podman-Desktop/Extension-Bootc", SETTINGS)).toEqual({ key: { id: work, name: "Work", endpointId } });
+    expect(await keys().keyFor("user-a", "AXEL7083/sandbox", SETTINGS)).toEqual({ key: { id: personal, name: "Personal", endpointId } });
+    expect(await keys().keyFor("user-a", "containers/podman", SETTINGS)).toEqual({ key: { id: work, name: "Work", endpointId } });
     // Setting it again moves it.
     await keys().setTarget(signedIn("user-a"), { target: "axel7083/sandbox", keyId: work });
-    expect(await keys().keyFor("user-a", "axel7083/sandbox", SETTINGS)).toEqual({ key: { id: work, name: "Work" } });
+    expect(await keys().keyFor("user-a", "axel7083/sandbox", SETTINGS)).toEqual({ key: { id: work, name: "Work", endpointId } });
     await keys().removeTarget(signedIn("user-a"), "axel7083/sandbox");
     await keys().removeTarget(signedIn("user-a"), "axel7083/sandbox");
     expect((await keys().mine(signedIn("user-a"))).keys.flatMap((key) => key.targets)).toEqual(["podman-desktop/extension-bootc", "podman-desktop"]);
