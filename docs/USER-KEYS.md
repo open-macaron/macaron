@@ -1,6 +1,6 @@
 # Users' own LLM keys
 
-Every run is billed to the key of whoever asked for it, on an endpoint an administrator approved, under a monthly cap the user sets (epic #51). This document is the design #58–#61 implement, and what the spike (#57) verified it on.
+Every run is billed to a key of whoever asked for it, on an endpoint an administrator approved, under monthly caps the user sets on that key (epic #51). A user may save several keys: their default pays everywhere, except on the organisations and repositories they set another key for (§6). This document is the design #58–#61 implement, and what the spike (#57) verified it on.
 
 ## 1. What Bifrost does (verified, #57)
 
@@ -25,9 +25,12 @@ flowchart LR
   Admin -->|approves| EP[(llm_endpoints)]
   EP -->|ensure, before each mint| BP["Bifrost provider macaron-ep-&lt;id&gt;<br/>base_url, allowed requests,<br/>price overrides from pricing.json"]
   User -->|saves, checked with the endpoint| K[(llm_keys<br/>sealed under the KEK)]
-  Launch["RunLauncher.launch"] -->|payer, capability, budgets, cap| Check["LlmKeysService.upstreamFor<br/>unseal, check with the endpoint"]
-  K --> Check
-  Check -->|the payer's key| Mint["BudgetService.mint"]
+  User -->|sets keys for orgs and repos| T[(llm_key_targets)]
+  Launch["RunLauncher.launch"] -->|payer, repository| Pick["LlmKeysService.keyFor<br/>repo, else org, else default"]
+  T --> Pick
+  K --> Pick
+  Pick -->|that key's caps| Check["LlmKeysService.upstreamFor<br/>unseal, check with the endpoint"]
+  Check -->|the chosen key| Mint["BudgetService.mint"]
   Mint -->|add key macaron-run-&lt;run&gt;| BP
   Mint -->|virtual key, key_ids: that key only| VK[virtual key]
   VK -->|runner| BP -->|user's key| Upstream[user's endpoint]
@@ -45,17 +48,18 @@ flowchart LR
 ## 3. Storing users' keys (#59)
 
 - AES-256-GCM (`node:crypto`, 12-byte IV, 16-byte tag, both enforced), sealed under a key-encryption key (KEK) in its own Secret, `macaron-llm-kek`, mounted read-only as files (`v1`, `v2`…, mode 0440) in the controller only. Never an environment variable, never in Postgres, `pg_dump` or the repository. The cluster has no Vault, External Secrets or KMS: its namespace admins can read Secrets. The key page says so.
-- AAD = user id + endpoint id: a ciphertext can't be moved to another user or endpoint. Each row has its `kek_version`. Rotation: `LLM_KEK_ROTATE=1 provision-secrets.sh`, a controller restart, `node dist/rotate-llm-keys.js` in the pod, then `LLM_KEK_RETIRE=<n>` (docs/DEPLOYMENT.md §4).
+- AAD = user id + endpoint id: a ciphertext can't be moved to another user or endpoint (moving one between two keys of the same user on the same endpoint gains nothing). Each row has its `kek_version`. Rotation: `LLM_KEK_ROTATE=1 provision-secrets.sh`, a controller restart, `node dist/rotate-llm-keys.js` in the pod, then `LLM_KEK_RETIRE=<n>` (docs/DEPLOYMENT.md §4).
 - Unsealed in two places only: `LlmKeysService.upstreamFor`, which hands the key to Bifrost for one run, and the rotation.
-- Write-only: the API returns the endpoint, the last 4 characters and the validation date. Saving needs a sign-in younger than 10 minutes (the session's creation, which renewals don't move), allows 5 attempts per user and hour and one at a time, and checks the key with its endpoint (`GET /v1/models`, `x-api-key`, no redirect, through a lookup that refuses non-public addresses at connect time). No database connection is held during that check. The form field is `_key`: remote forms never send it back.
+- Write-only: the API returns each key's name, endpoint, last 4 characters and validation date. Saving needs a sign-in younger than 10 minutes (the session's creation, which renewals don't move), allows 5 attempts per user and hour and one at a time, and checks the key with its endpoint (`GET /v1/models`, `x-api-key`, no redirect, through a lookup that refuses non-public addresses at connect time). No database connection is held during that check. The form field is `_key`: remote forms never send it back.
 - Before each run the key is checked again: one the endpoint now refuses is marked `rejected` and the run is refused.
-- Append-only `llm_key_events` (triggers refuse update, delete and truncate, except with the user): created, replaced, deleted, used by a run (with its thread), rejected by the endpoint, unreachable.
+- Append-only `llm_key_events` (triggers refuse update, delete and truncate, except with the user): created, replaced, deleted (with what fell back to the default), used by a run (with its thread), rejected by the endpoint, unreachable. Each event keeps the key's id and its name then, without a foreign key: the history outlives its keys.
 
 ## 4. Who pays (#60) and how much (#61)
 
-- The run is billed to the account it runs for (#71), recorded on `runs.payer_id`: whoever asked, or for escalations, retries and review bots' comments, whoever asked first. Without a usable key (none saved, rejected, endpoint disabled, unreadable, endpoint unreachable) the run is refused with a reply that says why and links to the key page.
-- A monthly cap per user (calendar month, UTC), optional: a run is refused when what the month was billed to the user, plus the limits of their runs in progress, plus its own limit would pass the cap. The refusal says what's left. Per-repository and per-thread caps apply as well.
-- A monthly token cap per user, for runs on free models, which cost $0 and so never meet the dollar cap: the same rule over tokens (what their runs on free models used this month, plus the token ceilings of those in progress, plus the run's own ceiling), with the same refusal (`this run may use up to 50M tokens, and your monthly token cap of 500M has 20M left: …`). Every user starts at 500M (`DEFAULT_MONTHLY_TOKEN_CAP`, existing users included); clearing it means no cap, as for dollars.
+- The run is billed to the account it runs for (#71), recorded on `runs.payer_id`: whoever asked, or for escalations, retries and review bots' comments, whoever asked first; and to one of that account's keys (§6), recorded on `runs.llm_key_id`. Without a usable key (none saved, no default and none set for the repository, rejected, endpoint disabled, unreadable, endpoint unreachable) the run is refused with a reply that says why and links to the key page.
+- A monthly cap per key (calendar month, UTC), optional: a run is refused when what the month was billed to its key, plus the limits of the key's runs in progress, plus its own limit would pass the cap. The refusal names the key and says what's left. Per-repository and per-thread caps apply as well.
+- A monthly token cap per key, for runs on free models, which cost $0 and so never meet the dollar cap: the same rule over tokens (what the key's runs on free models used this month, plus the token ceilings of those in progress, plus the run's own ceiling), with the same refusal (`this run may use up to 50M tokens, and the monthly token cap of 500M on your key "Work" has 20M left: …`). Every key starts at 500M (`DEFAULT_MONTHLY_TOKEN_CAP`); clearing it means no cap, as for dollars.
+- Caps are per key so that a work key and a personal key keep budgets of their own. A deleted key's runs keep their spend in the ledger, but `runs.llm_key_id` goes null: they count against no key any more.
 
 ## 5. Choosing the models (#131)
 
@@ -65,3 +69,14 @@ flowchart LR
 - Precedence at launch: `preference.model ?? config.model`; the fast model is `preference.fastModel ?? config.fastModel`; rules are checked on `preference.reviewModel ?? <the run's model>`: a `review` runs on it, a `full_review`'s rule sessions too (`review.model` in the context, a model the run's key allows). Only the picks a run uses are checked against the price list. This applies only to runs the user pays for: their own runs, and the escalations, retries and review comments billed to them. The configuration's per-mode `models` (`models.review: claude-sonnet-5-5`) are gone: a benchmark on 2026-11-20 (5 Podman Desktop pull requests and a sandbox one) found the free DeepSeek V4.1 Flash as good as Sonnet at checking rules, so the choice moved to each user.
 - A run whose pick lost its price since it was saved is **refused**, not silently run on another model: the refusal links to the key page.
 - Whether the payer's endpoint serves a picked model isn't checked: a model it doesn't serve fails the run at its first call, as a configured one does.
+
+## 6. Several keys
+
+- A user may save up to 10 keys (`MAX_LLM_KEYS`), each with a name of their own (`Work`, `Personal`). Names are letters, digits, spaces and `._-` only: refusals quote them on GitHub, where `@`, markdown or a link would do more than name a key.
+- **The default key** pays for every repository no target names. The first key saved becomes the default; another becomes it on the key page (one default per user, a partial unique index). Deleting the default leaves none: runs on repositories no target names are refused until the user makes another key the default, and the key page and the overview say so.
+- **Targets** (`llm_key_targets`): an organisation (`podman-desktop`) or a repository (`podman-desktop/extension-bootc`), lowercase since GitHub's names aren't case-sensitive, set to one key. At launch the key is the one set for the repository, else for its organisation, else the default (`LlmKeysService.keyFor`). Nothing is unsealed until that choice is made and its caps passed; `upstreamFor` then unseals that key alone. At most 200 targets per user.
+- Deleting a key drops its targets: they fall back to the default. The delete dialog lists them and names the key that will pay for them, or warns when there is none; the history's `deleted` event records them.
+- Replacing a key's secret (`PUT /v1/me/llm-keys/{id}`) keeps its name, targets and caps; renaming, making it the default and its caps go through `PATCH`. Saving or replacing needs a fresh sign-in and counts against the 5 attempts per hour, across all of the user's keys; setting targets doesn't, since it only chooses among keys the user already proved.
+- The migration made each existing key its user's default, named after its endpoint, with the user's caps, and attributed every past run to it.
+- Model picks (§5) stay per user, whichever key pays.
+
