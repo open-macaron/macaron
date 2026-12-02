@@ -391,7 +391,7 @@ async function llmKeyRoute(url: URL, method: string, user: User, request: Incomi
   if (url.pathname === "/v1/me/llm-keys" && method === "GET") {
     const choices = enabled.map(({ id, name, baseUrl, pricingNote }) => ({ id, name, baseUrl, pricingNote }));
     const sorted = keys.toSorted((a, b) => Number(b.isDefault) - Number(a.isDefault) || a.name.localeCompare(b.name));
-    return reply(200, zGetMyLlmKeysResponse, { keys: sorted.map((key) => shown(user, key)), endpoints: choices, storage: true, freshUntil: freshUntil(user) });
+    return reply(200, zGetMyLlmKeysResponse, { keys: sorted.map((key) => shown(user, key)), endpoints: choices, storage: true, maxKeys: 10, freshUntil: freshUntil(user) });
   }
   const id = /^\/v1\/me\/llm-keys\/([0-9a-f-]{36})$/.exec(url.pathname)?.[1];
   const existing = keys.find((key) => key.id === id);

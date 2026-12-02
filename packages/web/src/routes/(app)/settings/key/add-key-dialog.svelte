@@ -12,8 +12,11 @@
   import { addKey } from "./key.remote.ts";
   import SignInAgain from "./sign-in-again.svelte";
 
-  /** `first`: the user has no key yet, so this one becomes their default; `onSaved` runs after it is stored. */
-  let { endpoints, freshUntil, first, onSaved }: { endpoints: readonly EndpointChoice[]; freshUntil: string; first: boolean; onSaved: () => void } = $props();
+  /**
+   * `first`: the user has no key yet. `hasDefault`: they have a default key; without one, this key
+   * becomes it. `onSaved` runs after it is stored.
+   */
+  let { endpoints, freshUntil, first, hasDefault, onSaved }: { endpoints: readonly EndpointChoice[]; freshUntil: string; first: boolean; hasDefault: boolean; onSaved: () => void } = $props();
 
   let open = $state(false);
   // Decided when the dialog opens, and again if the controller says so: the sign-in may age meanwhile.
@@ -37,7 +40,13 @@
     <Dialog.Header>
       <Dialog.Title>Add an LLM key</Dialog.Title>
       <Dialog.Description>
-        {first ? "The runs you ask for are billed to this key." : "It pays for the organisations and repositories you set it for; your default key pays for the rest."}
+        {#if first}
+          The runs you ask for are billed to this key.
+        {:else if hasDefault}
+          It pays for the organisations and repositories you set it for; your default key pays for the rest.
+        {:else}
+          You have no default key, so this one becomes it: it pays for every run, except on the organisations and repositories you set another key for.
+        {/if}
       </Dialog.Description>
     </Dialog.Header>
     {#if stale}

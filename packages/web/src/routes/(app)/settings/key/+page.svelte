@@ -16,9 +16,6 @@
   import { getModels, getMyKeys } from "./key.remote.ts";
   import ModelPreference from "./model-preference.svelte";
 
-  /** As the controller's MAX_LLM_KEYS. */
-  const MAX_KEYS = 10;
-
   // Bumped after a change: the history starts again from its newest page.
   let historyVersion = $state(0);
   const changed = (): void => {
@@ -50,7 +47,7 @@
           </Empty.Header>
           {#if mine.storage && mine.endpoints.length > 0}
             <Empty.Content>
-              <AddKeyDialog endpoints={mine.endpoints} freshUntil={mine.freshUntil} first={true} onSaved={changed} />
+              <AddKeyDialog endpoints={mine.endpoints} freshUntil={mine.freshUntil} first={true} hasDefault={false} onSaved={changed} />
             </Empty.Content>
           {/if}
         </Empty.Root>
@@ -67,8 +64,8 @@
     {#each mine.keys as llmKey (llmKey.id)}
       <KeyCard {llmKey} {mine} onChanged={changed} />
     {/each}
-    {#if mine.storage && mine.endpoints.length > 0 && mine.keys.length < MAX_KEYS}
-      <div><AddKeyDialog endpoints={mine.endpoints} freshUntil={mine.freshUntil} first={false} onSaved={changed} /></div>
+    {#if mine.storage && mine.endpoints.length > 0 && mine.keys.length < mine.maxKeys}
+      <div><AddKeyDialog endpoints={mine.endpoints} freshUntil={mine.freshUntil} first={false} hasDefault={mine.keys.some((key) => key.isDefault)} onSaved={changed} /></div>
     {/if}
     <KeyTargets keys={mine.keys} />
   {/if}

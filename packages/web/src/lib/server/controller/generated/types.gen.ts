@@ -143,6 +143,7 @@ export type GetMyLlmKeysResponses = {
             pricingNote: string | null;
         }>;
         storage: boolean;
+        maxKeys: number;
         freshUntil: string;
     };
 };

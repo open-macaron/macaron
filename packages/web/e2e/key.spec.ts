@@ -133,6 +133,42 @@ test("a user makes another key the default; deleting the default warns that none
   await expect(page.getByText("None of your keys is the default", { exact: false })).toBeVisible();
 });
 
+test("a user replaces a key's secret; its name, default and caps stay", async ({ signIn }) => {
+  const page = await signIn("octocat");
+  await page.goto("/settings/key");
+  await addKey(page, "Personal", KEY);
+  await page.getByLabel("Monthly cap of Personal in dollars").fill("25");
+  await page.getByRole("button", { name: "Save cap" }).click();
+  await expect(page.getByText("of $25.00")).toBeVisible();
+
+  await page.getByRole("button", { name: "Replace" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByText(`Replace your key "Personal"`)).toBeVisible();
+  await dialog.getByLabel("API key").fill(WRONG);
+  await dialog.getByRole("button", { name: "Check and save" }).click();
+  await expect(dialog.getByText("Anthropic API refused this key (HTTP 401).", { exact: false })).toBeVisible();
+  await dialog.getByLabel("API key").fill(OTHER);
+  await dialog.getByRole("button", { name: "Check and save" }).click();
+  await expect(page.getByText(`Your key "Personal" is replaced`)).toBeVisible();
+  await expect(page.getByText("••••••••5678")).toBeVisible();
+  await expect(page.getByText("Default", { exact: true })).toBeVisible();
+  await expect(page.getByText("of $25.00")).toBeVisible();
+  await expect(page.getByRole("table").getByRole("row", { name: /Replaced/ })).toContainText("replaces the key ending in 1234");
+});
+
+test("a key saved while there's no default says it becomes the default", async ({ signIn }) => {
+  const page = await signIn("octocat");
+  await page.goto("/settings/key");
+  await addKey(page, "Personal", KEY);
+  await addKey(page, "Work", OTHER);
+  const personal = page.locator("[data-slot=card]", { has: page.getByText("••••••••1234") });
+  await personal.getByRole("button", { name: "Delete" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Delete" }).click();
+  await expect(page.getByText("You have no default key")).toBeVisible();
+  await page.getByRole("button", { name: "Add a key" }).click();
+  await expect(page.getByRole("dialog").getByText("You have no default key, so this one becomes it", { exact: false })).toBeVisible();
+});
+
 test("a sign-in older than 10 minutes must be renewed before saving a key", async ({ signIn }) => {
   const page = await signIn("defunkt");
   await page.goto("/settings/key");
