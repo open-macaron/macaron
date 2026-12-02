@@ -23,6 +23,8 @@ export const Queue = {
   configPublished: "config-published",
   /** A configured repository needs its fork checked or created; retried while GitHub is still creating it. */
   ensureFork: "ensure-fork",
+  /** Daily: the model catalogs of endpoints whose provider publishes one (OpenRouter). */
+  syncCatalogs: "sync-catalogs",
 } as const;
 export type QueueName = (typeof Queue)[keyof typeof Queue];
 
@@ -65,6 +67,9 @@ export class Jobs implements OnModuleInit, OnApplicationShutdown {
     await this.boss.createQueue(Queue.ensureFork, { policy: "short", retryLimit: 8, retryDelay: 15, retryBackoff: true, expireInSeconds: 120 });
     await this.boss.schedule(Queue.reconcile, "*/2 * * * *");
     await this.boss.schedule(Queue.sweepKeys, "17 * * * *");
+    // A failed sync is tried again at the next tick: until then, runs keep the prices they had.
+    await this.boss.createQueue(Queue.syncCatalogs, { policy: "singleton", expireInSeconds: 600 });
+    await this.boss.schedule(Queue.syncCatalogs, "43 4 * * *");
   }
 
   async onApplicationShutdown(): Promise<void> {

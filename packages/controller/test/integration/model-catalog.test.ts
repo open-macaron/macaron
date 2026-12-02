@@ -11,6 +11,7 @@ import { adminAudit, llmEndpointModels, llmEndpoints, llmKeys, llmModelPrices, u
 import type { ChosenKey } from "../../src/keys/llm-keys.service.ts";
 import { RunsRepository } from "../../src/runs/runs.repository.ts";
 import { catalogService, PRICING } from "../support/catalog.ts";
+import { FEED, fakeOpenRouter, feedModel } from "../support/openrouter.ts";
 import { runContext } from "../support/fixtures.ts";
 import { startPostgres } from "../support/postgres.ts";
 
@@ -121,7 +122,7 @@ describe("ModelCatalogService", () => {
     const [sonnet, haiku, free] = [await idOf(gateway, "claude-sonnet-5-5"), await idOf(gateway, "claude-haiku-5-5"), await idOf(gateway, "free-preview")];
     expect((await refusal(catalog.setOffered(gateway, [sonnet], admin))).message).toMatch(/default models must stay offered/);
     expect((await refusal(catalog.setOffered(gateway, [sonnet, haiku, await idOf(other, "free-preview")], admin))).field).toBe("modelIds");
-    expect((await refusal(catalog.setOffered(gateway, [sonnet, haiku, await idOf(gateway, "forgotten")], admin))).message).toBe("forgotten can't be offered without a price: upload one first.");
+    expect((await refusal(catalog.setOffered(gateway, [sonnet, haiku, await idOf(gateway, "forgotten")], admin))).message).toBe("forgotten can't be offered: it has no usable price.");
     const models = await catalog.setOffered(gateway, [sonnet, haiku], admin);
     expect(models.filter((model) => model.offered).map((model) => model.name)).toEqual(["claude-haiku-5-5", "claude-sonnet-5-5"]);
     await catalog.setOffered(gateway, [sonnet, haiku, free], admin);
@@ -137,6 +138,57 @@ describe("ModelCatalogService", () => {
 
   it("refuses an upload for an unknown endpoint", async () => {
     expect((await refusal(catalog.uploadPricing("00000000-0000-4000-8000-000000000000", PRICING, admin))).field).toBe("id");
+  });
+});
+
+describe("ModelCatalogService.sync", () => {
+  let feed: readonly unknown[] = FEED;
+  let openrouter = "";
+  const synced = (): ModelCatalogService => catalogService(db, fakeOpenRouter(() => feed));
+
+  beforeAll(async () => {
+    const [row] = await db.insert(llmEndpoints).values({ name: "OpenRouter", provider: "openrouter", baseUrl: "https://openrouter.ai/api" }).returning({ id: llmEndpoints.id });
+    openrouter = row?.id ?? "";
+  });
+
+  it("adds the feed's models unoffered, aliased to OpenRouter's ids, leaving unpriced what the gateway can't bill or what costs too little", async () => {
+    const report = await synced().sync(openrouter, undefined);
+    expect(report).toEqual({
+      added: ["anthropic:claude-sonnet-5.5", "deepseek:deepseek-v4", "vendor:per-request", "vendor:gratis:free", "vendor:too-cheap"],
+      repriced: [],
+      unpriced: [
+        { name: "vendor:per-request", reason: "it charges for request, which the gateway can't bill" },
+        { name: "vendor:gratis:free", reason: "it's free on OpenRouter: macaron runs no free model from a feed" },
+        { name: "vendor:too-cheap", reason: "its input or output price is below $0.01 per million tokens" },
+      ],
+    });
+    const sonnet = (await catalog.listModels(openrouter)).find((model) => model.name === "anthropic:claude-sonnet-5.5");
+    expect(sonnet).toMatchObject({ upstreamId: "anthropic/claude-sonnet-5.5", offered: false, readsImages: true, priced: { source: "feed" } });
+    expect(sonnet?.price).toEqual({ free: false, patch: { input_cost_per_token: 2e-6, output_cost_per_token: 1e-5, cache_read_input_token_cost: 1e-7 } });
+    // The daily sync has no administrator: nothing to audit, the price rows are the history.
+    expect(await db.select().from(adminAudit).where(eq(adminAudit.target, `endpoint:${openrouter}`))).toEqual([]);
+  });
+
+  it("applies a price change as a new row, keeps what an administrator offered, and unprices a model the feed dropped, audited when asked for", async () => {
+    const [sonnet, deepseek] = [await idOf(openrouter, "anthropic:claude-sonnet-5.5"), await idOf(openrouter, "deepseek:deepseek-v4")];
+    await catalog.setOffered(openrouter, [sonnet, deepseek], admin);
+    feed = [feedModel("anthropic/claude-sonnet-5.5", { prompt: "0.0000015", completion: "0.0000075" }), ...FEED.slice(2)];
+    const report = await synced().sync(openrouter, admin);
+    expect(report.repriced).toEqual(["anthropic:claude-sonnet-5.5"]);
+    expect(report.unpriced).toContainEqual({ name: "deepseek:deepseek-v4", reason: "no longer in the provider's catalog" });
+    const models = await catalog.listModels(openrouter);
+    expect(models.find((model) => model.id === sonnet)).toMatchObject({ offered: true, price: { free: false, patch: { input_cost_per_token: 1.5e-6, output_cost_per_token: 7.5e-6 } } });
+    expect(models.find((model) => model.id === deepseek)).toMatchObject({ offered: false, price: null });
+    expect(await db.select({ id: llmModelPrices.id }).from(llmModelPrices).where(eq(llmModelPrices.modelId, sonnet))).toHaveLength(2);
+    expect((await db.select().from(adminAudit).where(eq(adminAudit.target, `endpoint:${openrouter}`))).map((row) => row.action)).toContain("endpoint.sync");
+  });
+
+  it("refuses to sync an endpoint priced by uploads, or when the feed can't be read, changing nothing", async () => {
+    expect((await refusal(synced().sync(gateway, admin))).message).toMatch(/come from uploads/);
+    const before = await catalog.listModels(openrouter);
+    expect((await refusal(catalog.sync(openrouter, admin))).message).toMatch(/couldn't be read: no network in tests/);
+    expect(await catalog.listModels(openrouter)).toEqual(before);
+    expect((await refusal(catalog.uploadPricing(openrouter, PRICING, admin))).message).toMatch(/come from its provider/);
   });
 });
 

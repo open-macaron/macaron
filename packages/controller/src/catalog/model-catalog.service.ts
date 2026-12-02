@@ -1,7 +1,7 @@
 import { Injectable } from "@nestjs/common";
 import { InjectDrizzle } from "@nestjs/drizzle";
 import { type CatalogReport, type EndpointModel, ModelName, ModelPrice, type OfferedModel, type PricingDocument, type PriceSource, type ProviderId, type SetEndpointDefaults } from "@open-macaron/contracts";
-import type { CatalogResult } from "@open-macaron/providers";
+import { type CatalogResult, FetchFailed } from "@open-macaron/providers";
 import { and, asc, eq, inArray } from "drizzle-orm";
 import type { Actor } from "../accounts/invitations.service.ts";
 import { FieldRefused } from "../common/errors.ts";
@@ -27,12 +27,24 @@ function samePrice(a: ModelPrice, b: ModelPrice): boolean {
   return canonical(a) === canonical(b);
 }
 
-/** What the catalog keeps of a provider's price: Bifrost's fields only, checked again. */
-export function billable(price: CatalogResult["models"][number]["price"]): ModelPrice | { readonly unpriced: string } {
+/**
+ * The lowest input and output price a feed may set, in USD per token ($0.01 per million tokens):
+ * below it, a budget in dollars would bound nothing.
+ */
+export const FEED_PRICE_FLOOR = 1e-8;
+
+/**
+ * What the catalog keeps of a provider's price: Bifrost's fields only, checked again. A feed's
+ * price must be above the floor, and a feed never makes a model free (the database refuses it too).
+ */
+export function billable(price: CatalogResult["models"][number]["price"], source: Exclude<PriceSource, "seed">): ModelPrice | { readonly unpriced: string } {
   if ("unpriced" in price) return price;
-  if (price.free) return price;
+  if (price.free) return source === "feed" ? { unpriced: "a provider's feed can't make a model free" } : price;
   const kept = ModelPrice.safeParse({ free: false, patch: Object.fromEntries(Object.entries(price.patch).filter(([field]) => PRICE_FIELDS.has(field))) });
-  return kept.success ? kept.data : { unpriced: "input and output must cost more than $0" };
+  if (!kept.success || kept.data.free) return { unpriced: "input and output must cost more than $0" };
+  const { input_cost_per_token: input = 0, output_cost_per_token: output = 0 } = kept.data.patch;
+  if (source === "feed" && (input < FEED_PRICE_FLOOR || output < FEED_PRICE_FLOOR)) return { unpriced: "its input or output price is below $0.01 per million tokens" };
+  return kept.data;
 }
 
 /**
@@ -79,6 +91,32 @@ export class ModelCatalogService {
     return source.parse(document);
   }
 
+  /**
+   * Refreshes an endpoint's catalog from its provider's feed: new models stay unoffered until an
+   * administrator offers them; a price change is a new price row, applied to the next runs.
+   * `by` is the administrator who asked, undefined for the daily sync.
+   */
+  async sync(endpointId: string, by: Actor | undefined): Promise<CatalogReport> {
+    const [endpoint] = await this.db.select().from(llmEndpoints).where(eq(llmEndpoints.id, endpointId));
+    if (endpoint === undefined) throw new FieldRefused("id", "This endpoint doesn't exist.");
+    const result = await this.fetchFeed(endpoint);
+    return this.db.transaction((tx) => this.store(tx, endpoint.id, result, { source: "feed", by }));
+  }
+
+  /** The feed of an endpoint's provider, fetched with no database connection held; refused for endpoints priced by upload. */
+  async fetchFeed(endpoint: { readonly provider: ProviderId; readonly baseUrl: string }): Promise<CatalogResult> {
+    if (this.registry.provider(endpoint.provider) === undefined) throw new FieldRefused("id", `This endpoint can't be synced: ${unsupported(endpoint.provider)}.`);
+    let result: CatalogResult | undefined;
+    try {
+      result = await this.registry.fetchCatalog(endpoint);
+    } catch (error) {
+      if (error instanceof FetchFailed) throw new FieldRefused("id", `The provider's catalog couldn't be read: ${error.reason}.`);
+      throw error;
+    }
+    if (result === undefined) throw new FieldRefused("id", "This endpoint's prices come from uploads, not from its provider.");
+    return result;
+  }
+
   /** Replaces a generic endpoint's catalog with a pricing document: models it no longer names lose their price. */
   async uploadPricing(endpointId: string, document: PricingDocument, by: Actor): Promise<CatalogReport> {
     const [endpoint] = await this.db.select({ id: llmEndpoints.id, provider: llmEndpoints.provider }).from(llmEndpoints).where(eq(llmEndpoints.id, endpointId));
@@ -112,7 +150,7 @@ export class ModelCatalogService {
         continue;
       }
       listed.add(name.data);
-      const price = billable(offer.price);
+      const price = billable(offer.price, options.source);
       const current = byName.get(name.data);
       let model: ModelRow;
       if (current === undefined) {
@@ -169,7 +207,7 @@ export class ModelCatalogService {
       const wanted = new Set(modelIds);
       if ([...wanted].some((id) => !models.some((model) => model.id === id))) throw new FieldRefused("modelIds", "Choose among this endpoint's models.");
       const unpriced = models.filter((model) => wanted.has(model.id) && model.priceId === null).map((model) => model.name);
-      if (unpriced.length > 0) throw new FieldRefused("modelIds", `${unpriced.join(", ")} can't be offered without a price: upload one first.`);
+      if (unpriced.length > 0) throw new FieldRefused("modelIds", `${unpriced.join(", ")} can't be offered: it has no usable price.`);
       for (const id of [endpoint.defaultModelId, endpoint.defaultFastModelId]) {
         if (id !== null && !wanted.has(id)) throw new FieldRefused("modelIds", "The default models must stay offered: choose other defaults first.");
       }

@@ -277,8 +277,14 @@ const PricingNote = z
 export const EndpointDefault = z.object({ name: EndpointName, baseUrl: EndpointBaseUrl, pricingNote: PricingNote });
 export type EndpointDefault = z.infer<typeof EndpointDefault>;
 
-/** A generic endpoint: any Anthropic-compatible API, with the models and prices an administrator uploads. */
-export const CreateEndpoint = EndpointDefault.extend({ provider: z.literal("generic"), pricing: PricingDocument });
+/**
+ * An endpoint to approve: a generic one (any Anthropic-compatible API, with the models and prices
+ * an administrator uploads), or OpenRouter (its own base URL, models and prices from its catalog).
+ */
+export const CreateEndpoint = z.discriminatedUnion("provider", [
+  EndpointDefault.extend({ provider: z.literal("generic"), pricing: PricingDocument }),
+  z.object({ provider: z.literal("openrouter"), name: EndpointName, pricingNote: PricingNote }),
+]);
 export type CreateEndpoint = z.infer<typeof CreateEndpoint>;
 
 export const SetEndpointEnabled = z.object({ enabled: z.boolean() });

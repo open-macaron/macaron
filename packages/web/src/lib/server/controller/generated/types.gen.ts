@@ -849,6 +849,10 @@ export type ApproveEndpointData = {
                 [key: string]: unknown;
             };
         };
+    } | {
+        provider: 'openrouter';
+        name: string;
+        pricingNote?: string | null;
     };
     path?: never;
     query?: never;
@@ -1014,6 +1018,41 @@ export type UploadEndpointPricingResponses = {
 };
 
 export type UploadEndpointPricingResponse = UploadEndpointPricingResponses[keyof UploadEndpointPricingResponses];
+
+export type SyncEndpointCatalogData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/v1/admin/endpoints/{id}/sync';
+};
+
+export type SyncEndpointCatalogErrors = {
+    /**
+     * Unknown endpoint, one priced by uploads, or a catalog that couldn't be read
+     */
+    409: {
+        error: string;
+        field: string;
+        message: string;
+    };
+};
+
+export type SyncEndpointCatalogError = SyncEndpointCatalogErrors[keyof SyncEndpointCatalogErrors];
+
+export type SyncEndpointCatalogResponses = {
+    200: {
+        added: Array<string>;
+        repriced: Array<string>;
+        unpriced: Array<{
+            name: string;
+            reason: string;
+        }>;
+    };
+};
+
+export type SyncEndpointCatalogResponse = SyncEndpointCatalogResponses[keyof SyncEndpointCatalogResponses];
 
 export type SetEndpointOfferedModelsData = {
     body: {

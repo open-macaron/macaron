@@ -549,13 +549,20 @@ export const zListEndpointsResponse = z.object({
     }))
 });
 
-export const zApproveEndpointBody = z.object({
-    name: z.string().min(2).max(60),
-    baseUrl: z.url(),
-    pricingNote: z.string().max(280).nullish(),
-    provider: z.enum(['generic']),
-    pricing: z.record(z.string(), z.record(z.string(), z.unknown()))
-});
+export const zApproveEndpointBody = z.union([
+    z.object({
+        name: z.string().min(2).max(60),
+        baseUrl: z.url(),
+        pricingNote: z.string().max(280).nullish(),
+        provider: z.enum(['generic']),
+        pricing: z.record(z.string(), z.record(z.string(), z.unknown()))
+    }),
+    z.object({
+        provider: z.enum(['openrouter']),
+        name: z.string().min(2).max(60),
+        pricingNote: z.string().max(280).nullish()
+    })
+]);
 
 export const zApproveEndpointResponse = z.object({
     id: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
@@ -631,6 +638,19 @@ export const zUploadEndpointPricingPath = z.object({
 });
 
 export const zUploadEndpointPricingResponse = z.object({
+    added: z.array(z.string()),
+    repriced: z.array(z.string()),
+    unpriced: z.array(z.object({
+        name: z.string(),
+        reason: z.string()
+    }))
+});
+
+export const zSyncEndpointCatalogPath = z.object({
+    id: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/)
+});
+
+export const zSyncEndpointCatalogResponse = z.object({
     added: z.array(z.string()),
     repriced: z.array(z.string()),
     unpriced: z.array(z.object({

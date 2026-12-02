@@ -176,6 +176,16 @@ export class AdminController {
     return this.catalog.uploadPricing(id, body.pricing, admin);
   }
 
+  @Post("endpoints/:id/sync")
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ operationId: "syncEndpointCatalog", summary: "Refresh an endpoint's models and prices from its provider's catalog (OpenRouter); new models stay unoffered" })
+  @ApiResponse({ status: 200, standardSchema: CatalogReportSchema })
+  @ApiResponse({ status: 409, standardSchema: FieldError, description: "Unknown endpoint, one priced by uploads, or a catalog that couldn't be read" })
+  async syncEndpointCatalog(@Req() request: Request, @Param("id", { schema: z.uuid() }) id: string): Promise<CatalogReport> {
+    const admin = await this.sessions.admin(request.headers);
+    return this.catalog.sync(id, admin);
+  }
+
   @Put("endpoints/:id/offered")
   @ApiOperation({ operationId: "setEndpointOfferedModels", summary: "The models an endpoint's users may pick; its defaults stay among them" })
   @ApiResponse({ status: 200, standardSchema: EndpointModelsSchema })

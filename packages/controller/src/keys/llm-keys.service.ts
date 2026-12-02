@@ -230,8 +230,9 @@ export class LlmKeysService {
         rejected ? `${endpoint.name} refused this key (HTTP ${String(result.status)}). Check it, and that it's meant for this endpoint.` : `${endpoint.name} couldn't check this key: ${result.reason}. Try again in a moment.`,
       );
     }
-    const listed = new Set(result.models);
-    return { endpoint, last4, missingModels: (await this.offeredModels(endpoint.id)).map((model) => model.name).filter((model) => !listed.has(model)) };
+    // An endpoint that doesn't list models per key (OpenRouter) lets a key use all of them.
+    const listed = result.models === undefined ? undefined : new Set(result.models);
+    return { endpoint, last4, missingModels: listed === undefined ? [] : (await this.offeredModels(endpoint.id)).map((model) => model.name).filter((model) => !listed.has(model)) };
   }
 
   /** Renames a key, makes it the default, or changes its monthly caps. */

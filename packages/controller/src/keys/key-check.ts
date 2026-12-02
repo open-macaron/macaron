@@ -13,8 +13,14 @@ export class ProbeTimeout extends Error {
   override readonly name = "ProbeTimeout";
 }
 
+export class AnswerTooLarge extends Error {
+  override readonly name = "AnswerTooLarge";
+}
+
 const TIMEOUT_MS = 10_000;
 const MAX_BODY_BYTES = 1_000_000;
+/** What a provider may ask for at most: a provider's whole catalog is a few MB. */
+const MAX_BODY_BYTES_CEILING = 16_000_000;
 
 /**
  * Resolves like the system does, then refuses unless every address is public. Given to the
@@ -38,14 +44,15 @@ export const publicLookup: LookupFunction = (hostname, options, callback) => {
 };
 
 /** node:https, connecting only to public addresses, following no redirect, bounded in time and size. */
-export const publicHttpsGet: HttpGet = (url, headers) =>
+export const publicHttpsGet: HttpGet = (url, headers, options) =>
   new Promise((resolve, reject) => {
+    const maxBytes = Math.min(options?.maxBytes ?? MAX_BODY_BYTES, MAX_BODY_BYTES_CEILING);
     const request = get(url, { headers, lookup: publicLookup }, (response) => {
       const chunks: Buffer[] = [];
       let size = 0;
       response.on("data", (chunk: Buffer) => {
         size += chunk.length;
-        if (size > MAX_BODY_BYTES) request.destroy(new Error("answer too large"));
+        if (size > maxBytes) request.destroy(new AnswerTooLarge());
         else chunks.push(chunk);
       });
       response.on("end", () => {

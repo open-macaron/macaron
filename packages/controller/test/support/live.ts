@@ -38,7 +38,7 @@ export function pinnedModels(): ReadonlyMap<string, KeyModel> {
   const parsed = generic.catalog.parse(PricingDocument.parse(JSON.parse(readFileSync(PINNED_PRICES, "utf8"))));
   const models = new Map<string, KeyModel>();
   for (const model of parsed.models) {
-    const price = billable(model.price);
+    const price = billable(model.price, "upload");
     if (!("unpriced" in price)) models.set(model.name, { name: model.name, upstreamId: model.upstreamId, price });
   }
   return models;
