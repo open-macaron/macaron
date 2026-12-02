@@ -1,9 +1,8 @@
-import { Inject, Injectable, Logger, type OnApplicationBootstrap, type OnModuleInit } from "@nestjs/common";
+import { Injectable, Logger, type OnModuleInit } from "@nestjs/common";
 import { Clock } from "../common/clock.ts";
 import { describeError, UpstreamError } from "../common/errors.ts";
 import { toMicros, type UsdMicros } from "../common/money.ts";
-import { CONFIGURED_MODELS } from "../config/configured-models.ts";
-import { type KeyStatus, RunKeys, type RunLimits, type TokenUsage, type Upstream } from "./run-keys.ts";
+import { type KeyModel, type KeyStatus, RunKeys, type RunLimits, type TokenUsage, type Upstream } from "./run-keys.ts";
 
 /** Prefix of every key we mint; the sweeper only ever touches keys with this prefix. */
 export const RUN_KEY_PREFIX = "macaron-run-";
@@ -19,14 +18,12 @@ export interface MintedKey extends RunKeyRef {
 }
 
 @Injectable()
-export class BudgetService implements OnModuleInit, OnApplicationBootstrap {
+export class BudgetService implements OnModuleInit {
   private readonly logger = new Logger(BudgetService.name);
 
-  /** `configuredModels` lists every model the loaded configuration can give a run. */
   constructor(
     private readonly keys: RunKeys,
     private readonly clock: Clock,
-    @Inject(CONFIGURED_MODELS) private readonly configuredModels: () => readonly string[] = () => [],
   ) {}
 
   /** The gateway must answer before the controller accepts work. */
@@ -35,21 +32,11 @@ export class BudgetService implements OnModuleInit, OnApplicationBootstrap {
   }
 
   /**
-   * Refuses to start when a configured model can't be billed: every run would otherwise fail at
-   * launch. A reloaded configuration goes through the same check (registered on RepoConfigService);
-   * minting still refuses an unbillable model.
-   */
-  async onApplicationBootstrap(): Promise<void> {
-    const unbillable = await this.keys.unbillable(this.configuredModels());
-    if (unbillable.length > 0) throw new Error(`the LLM gateway has no price or free mark for configured models: ${unbillable.join(", ")}`);
-  }
-
-  /**
    * A key for one run, over `upstream` (the payer's endpoint and key): capped at `limits`, usable
-   * only with `models`, and expiring by itself `ttlMinutes` from now even if the controller never
-   * gets to settle it.
+   * only with `models` at their catalog prices, and expiring by itself `ttlMinutes` from now even
+   * if the controller never gets to settle it.
    */
-  async mint(runId: string, limits: RunLimits, ttlMinutes: number, models: readonly string[], upstream: Upstream): Promise<MintedKey> {
+  async mint(runId: string, limits: RunLimits, ttlMinutes: number, models: readonly KeyModel[], upstream: Upstream): Promise<MintedKey> {
     const expiresAt = new Date(this.clock.now().getTime() + ttlMinutes * 60_000);
     return this.keys.create(`${RUN_KEY_PREFIX}${runId}`, limits, expiresAt, models, upstream);
   }

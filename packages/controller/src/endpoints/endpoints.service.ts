@@ -7,6 +7,7 @@ import { APP_ENV, type AppEnv } from "../config/env.ts";
 import type { Db } from "../db/db.module.ts";
 import { adminAudit, llmEndpoints, users } from "../db/schema.ts";
 import type { Actor } from "../accounts/invitations.service.ts";
+import { ModelCatalogService } from "../catalog/model-catalog.service.ts";
 import { publicHostRefusal, type Resolve } from "./public-address.ts";
 
 /** How the controller resolves host names; a token so tests give their own answers. */
@@ -18,6 +19,7 @@ function toEndpoint(row: EndpointRow, createdBy: string | null): Endpoint {
   return {
     id: row.id,
     name: row.name,
+    provider: row.provider,
     baseUrl: row.baseUrl,
     enabled: row.enabled,
     pricingNote: row.pricingNote,
@@ -40,6 +42,7 @@ export class EndpointsService implements OnApplicationBootstrap {
     @InjectDrizzle() private readonly db: Db,
     @Inject(APP_ENV) private readonly env: AppEnv,
     @Inject(RESOLVE) private readonly resolve: Resolve,
+    private readonly catalog: ModelCatalogService,
   ) {}
 
   /** The deployment's defaults: inserted when their base URL is missing, never updated. */
@@ -73,17 +76,23 @@ export class EndpointsService implements OnApplicationBootstrap {
     return (await this.list()).filter((endpoint) => endpoint.enabled);
   }
 
+  /**
+   * Approves an endpoint with its catalog, in one transaction: a generic endpoint comes with the
+   * pricing document an administrator uploads, read before anything is stored.
+   */
   async approve(input: CreateEndpoint, by: Actor): Promise<Endpoint> {
+    const catalog = this.catalog.parseUpload(input.provider, input.pricing);
     const refusal = await publicHostRefusal(input.baseUrl, this.resolve);
     if (refusal !== undefined) throw new FieldRefused("baseUrl", `Keys can't be sent there: ${refusal}.`);
     return this.db.transaction(async (tx) => {
       const [row] = await tx
         .insert(llmEndpoints)
-        .values({ name: input.name, baseUrl: input.baseUrl, pricingNote: input.pricingNote, createdBy: by.id })
+        .values({ name: input.name, provider: input.provider, baseUrl: input.baseUrl, pricingNote: input.pricingNote, createdBy: by.id })
         .onConflictDoNothing({ target: llmEndpoints.baseUrl })
         .returning();
       if (row === undefined) throw new FieldRefused("baseUrl", "This base URL is already an endpoint: enable it rather than adding it again.");
-      await tx.insert(adminAudit).values({ actorId: by.id, action: "endpoint.approve", target: `endpoint:${row.id}`, details: { name: row.name, baseUrl: row.baseUrl } });
+      await tx.insert(adminAudit).values({ actorId: by.id, action: "endpoint.approve", target: `endpoint:${row.id}`, details: { name: row.name, provider: row.provider, baseUrl: row.baseUrl } });
+      await this.catalog.store(tx, row.id, catalog, { source: "upload", by });
       return toEndpoint(row, by.githubLogin);
     });
   }

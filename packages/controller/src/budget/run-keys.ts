@@ -1,3 +1,6 @@
+import type { ModelPrice } from "@open-macaron/contracts";
+import type { Gateway } from "@open-macaron/providers";
+
 export interface ProvisionedKey {
   /** The bearer key, shown once at creation. */
   readonly key: string;
@@ -18,11 +21,21 @@ export interface TokenUsage {
   readonly limit: number | undefined;
 }
 
-/** Where a run's LLM calls go, and the key they're billed to: its payer's. */
+/** Where a run's LLM calls go, the key they're billed to (its payer's), and how the gateway reaches it. */
 export interface Upstream {
   readonly endpointId: string;
   readonly baseUrl: string;
   readonly key: string;
+  readonly gateway: Gateway;
+}
+
+/** A model a run's key may use, with the price it is billed at. */
+export interface KeyModel {
+  /** What the runner sends. */
+  readonly name: string;
+  /** What the endpoint calls it. */
+  readonly upstreamId: string;
+  readonly price: ModelPrice;
 }
 
 export interface KeyStatus {
@@ -44,10 +57,8 @@ export abstract class RunKeys {
 
   /** Checks the gateway is usable before the controller accepts work. */
   abstract init(): Promise<void>;
-  /** A key capped at `limits`, refused after `expiresAt`, usable only with `models`, over `upstream`'s key. */
-  abstract create(name: string, limits: RunLimits, expiresAt: Date, models: readonly string[], upstream: Upstream): Promise<ProvisionedKey>;
-  /** The models among `models` that can't be billed (neither priced nor marked free): nothing would limit a key on them. */
-  abstract unbillable(models: readonly string[]): Promise<string[]>;
+  /** A key capped at `limits`, refused after `expiresAt`, usable only with `models` at their prices, over `upstream`'s key. */
+  abstract create(name: string, limits: RunLimits, expiresAt: Date, models: readonly KeyModel[], upstream: Upstream): Promise<ProvisionedKey>;
   /** Immediate: the next request made with the key is refused. */
   abstract disable(hash: string): Promise<void>;
   /** Idempotent: deleting a key that is already gone is not an error. */

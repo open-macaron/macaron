@@ -2,10 +2,8 @@ import { Global, Module } from "@nestjs/common";
 import { TerminusModule } from "@nestjs/terminus";
 import { BifrostKeys } from "./budget/bifrost-keys.ts";
 import { BudgetService } from "./budget/budget.service.ts";
-import { PriceList } from "./budget/price-list.ts";
 import { RunKeys } from "./budget/run-keys.ts";
 import { APP_ENV, type AppEnv } from "./config/env.ts";
-import { CONFIGURED_MODELS, configuredModels } from "./config/configured-models.ts";
 import { ConfigSnapshotStore, DrizzleConfigSnapshotStore } from "./config/config-snapshots.store.ts";
 import { ConfigUpdates } from "./config/config-updates.ts";
 import { PublishedConfigClient } from "./config/published-config.client.ts";
@@ -20,10 +18,13 @@ import { UsageService } from "./accounts/usage.service.ts";
 import { UsersService } from "./accounts/users.service.ts";
 import { EndpointsService, RESOLVE } from "./endpoints/endpoints.service.ts";
 import { resolveAll } from "./endpoints/public-address.ts";
-import { PROBE, probeEndpoint } from "./keys/key-check.ts";
+import { PROVIDERS } from "@open-macaron/providers";
+import { ModelCatalogService } from "./catalog/model-catalog.service.ts";
+import { PROVIDER_HTTP, PROVIDER_LIST, providerHttp, ProviderRegistry } from "./catalog/provider-registry.ts";
+import { RunModelResolver } from "./catalog/run-model-resolver.ts";
 import { KeyRing } from "./keys/key-ring.ts";
-import { KEY_RING, LlmKeysService } from "./keys/llm-keys.service.ts";
-import { ModelPreferencesService } from "./keys/model-preferences.service.ts";
+import { GATEWAYS, KEY_CHECK, KEY_RING, LlmKeysService, OFFERED_MODELS } from "./keys/llm-keys.service.ts";
+import { ModelPreferencesService, OFFERED_NAMES } from "./keys/model-preferences.service.ts";
 import { AdminController } from "./http/admin.controller.ts";
 import { BootstrapController } from "./http/bootstrap.controller.ts";
 import { MeController } from "./http/me.controller.ts";
@@ -78,21 +79,7 @@ export class CoreModule {}
 /** Run keys: the only module holding the credentials that mint them. */
 @Module({
   providers: [
-    {
-      provide: RunKeys,
-      inject: [APP_ENV, RepoConfigService],
-      useFactory: (env: AppEnv, config: RepoConfigService) => {
-        const keys = new BifrostKeys(env.bifrost, PriceList.fromFile(env.bifrost.pricingFile));
-        // A reloaded configuration naming a model the gateway can't bill is refused as a whole,
-        // as at boot, rather than failing every run that would use it.
-        config.addCheck(async (snapshot) => {
-          const unbillable = await keys.unbillable(configuredModels(snapshot));
-          return unbillable.length === 0 ? [] : [`the LLM gateway has no price or free mark for ${unbillable.join(", ")}`];
-        });
-        return keys;
-      },
-    },
-    { provide: CONFIGURED_MODELS, inject: [RepoConfigService], useFactory: (config: RepoConfigService) => () => configuredModels(config.snapshot) },
+    { provide: RunKeys, inject: [APP_ENV], useFactory: (env: AppEnv) => new BifrostKeys(env.bifrost) },
     BudgetService,
   ],
   exports: [BudgetService],
@@ -121,8 +108,16 @@ export class PublishModule {}
 @Module({ providers: [KnowledgeClient, PullDiffReader], exports: [KnowledgeClient, PullDiffReader] })
 export class ReviewModule {}
 
+/** Each endpoint's provider, models and prices: the only source of the names and prices runs use. */
+@Module({
+  providers: [{ provide: PROVIDER_LIST, useValue: PROVIDERS }, { provide: PROVIDER_HTTP, useValue: providerHttp }, ProviderRegistry, ModelCatalogService, RunModelResolver],
+  exports: [ProviderRegistry, ModelCatalogService, RunModelResolver],
+})
+export class CatalogModule {}
+
 /** The web app's users: sign-in (better-auth), invitations, capabilities, usage and activity, endpoints and their LLM keys. */
 @Module({
+  imports: [CatalogModule],
   providers: [
     InvitationsService,
     SessionsService,
@@ -133,19 +128,25 @@ export class ReviewModule {}
     LlmKeysService,
     ModelPreferencesService,
     MonthlyCapService,
-    { provide: PriceList, inject: [APP_ENV], useFactory: (env: AppEnv) => PriceList.fromFile(env.bifrost.pricingFile) },
     { provide: RESOLVE, useValue: resolveAll },
-    { provide: PROBE, useValue: probeEndpoint },
-    { provide: CONFIGURED_MODELS, inject: [RepoConfigService], useFactory: (config: RepoConfigService) => () => configuredModels(config.snapshot) },
+    { provide: KEY_CHECK, inject: [ProviderRegistry], useFactory: (registry: ProviderRegistry) => registry.checkKey.bind(registry) },
+    { provide: GATEWAYS, inject: [ProviderRegistry], useFactory: (registry: ProviderRegistry) => registry.gateway.bind(registry) },
+    {
+      provide: OFFERED_MODELS,
+      inject: [ModelCatalogService],
+      useFactory: (catalog: ModelCatalogService) => async (endpointId: string) =>
+        (await catalog.listModels(endpointId)).filter((model) => model.offered && model.price !== null).map((model) => model.name),
+    },
+    { provide: OFFERED_NAMES, inject: [ModelCatalogService], useFactory: (catalog: ModelCatalogService) => () => catalog.offeredNames() },
     { provide: KEY_RING, inject: [APP_ENV], useFactory: (env: AppEnv) => (env.LLM_KEK_DIR === undefined ? undefined : KeyRing.fromDirectory(env.LLM_KEK_DIR)) },
   ],
-  exports: [InvitationsService, SessionsService, UsersService, UsageService, ActivityService, EndpointsService, LlmKeysService, ModelPreferencesService, MonthlyCapService, PriceList],
+  exports: [InvitationsService, SessionsService, UsersService, UsageService, ActivityService, EndpointsService, LlmKeysService, ModelPreferencesService, MonthlyCapService, CatalogModule],
 })
 export class AccountsModule {}
 
 /** A run's lifecycle: launch, bootstrap, completion, safety nets. */
 @Module({
-  imports: [BudgetModule, PublishModule, ReviewModule, AccountsModule],
+  imports: [BudgetModule, PublishModule, ReviewModule, AccountsModule, CatalogModule],
   providers: [{ provide: OIDC_KEYS, useFactory: githubJwks }, OidcVerifier, ArtifactDownloader, RunLauncher, Housekeeping],
   exports: [RunLauncher],
 })

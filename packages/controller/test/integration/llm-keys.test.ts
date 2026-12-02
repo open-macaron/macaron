@@ -1,5 +1,6 @@
 import type { StartedPostgreSqlContainer } from "@testcontainers/postgresql";
-import { Capability, DEFAULT_MONTHLY_TOKEN_CAP, MAX_LLM_KEYS, Ticket } from "@open-macaron/contracts";
+import { Capability, DEFAULT_MONTHLY_TOKEN_CAP, MAX_LLM_KEYS, type ProviderId, Ticket } from "@open-macaron/contracts";
+import type { Gateway, KeyCheck } from "@open-macaron/providers";
 import { desc, eq, sql } from "drizzle-orm";
 import { Logger } from "@nestjs/common";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
@@ -8,7 +9,7 @@ import type { SessionUser } from "../../src/accounts/sessions.service.ts";
 import { FieldRefused, FreshSessionRequired, KeyStorageUnavailable, TooManyAttempts } from "../../src/common/errors.ts";
 import { connectAndMigrate, type Db } from "../../src/db/db.module.ts";
 import { llmEndpoints, llmKeyEvents, llmKeys, llmKeyTargets, users } from "../../src/db/schema.ts";
-import type { ProbeResult } from "../../src/keys/key-check.ts";
+import type { EndpointRef } from "../../src/catalog/provider-registry.ts";
 import { KeyRing, keyAad, SealBroken } from "../../src/keys/key-ring.ts";
 import { KeyRotation } from "../../src/keys/key-rotation.ts";
 import { type ChosenKey, LlmKeysService, MAX_KEY_TARGETS } from "../../src/keys/llm-keys.service.ts";
@@ -23,13 +24,15 @@ const v1 = KeyRing.of(new Map([[1, Buffer.alloc(32, 1)]]));
 const v1v2 = KeyRing.of(new Map([[1, Buffer.alloc(32, 1)], [2, Buffer.alloc(32, 2)]]));
 
 /** The endpoints, as far as these tests need them: the key decides the answer. */
-const probe = (_baseUrl: string, key: string): Promise<ProbeResult> => {
+const probe = (_endpoint: EndpointRef, key: string): Promise<KeyCheck> => {
   if (key.startsWith("sk-ant-good")) return Promise.resolve({ outcome: "accepted", models: ["claude-sonnet-5-5", "claude-haiku-5-5"] });
   if (key.startsWith("sk-ant-down")) return Promise.resolve({ outcome: "unreachable", reason: "no answer within 10 seconds" });
   return Promise.resolve({ outcome: "rejected", status: 401 });
 };
 const resolve = (host: string): Promise<readonly string[]> => Promise.resolve(host === "llm.internal.example" ? ["10.0.0.7"] : ["93.184.215.14"]);
-const models = (): readonly string[] => ["claude-sonnet-5-5", "claude-opus-5-5"];
+/** What every endpoint offers here: one model its list lacks. */
+const models = (): Promise<readonly string[]> => Promise.resolve(["claude-sonnet-5-5", "claude-opus-5-5"]);
+const gateways = (provider: ProviderId): Gateway | undefined => (provider === "generic" ? { providerType: "anthropic", aliases: false } : undefined);
 
 let container: StartedPostgreSqlContainer;
 let db: Db;
@@ -50,17 +53,17 @@ let disabledEndpointId = "";
 /** The service, a second later than the last call: each event gets its own time. */
 function keys(ring: KeyRing = v1): LlmKeysService {
   clock.advance(1000);
-  return new LlmKeysService(db, ring, probe, resolve, models, new MonthlyCapService(db, new RunsRepository(db), clock), clock);
+  return new LlmKeysService(db, ring, probe, resolve, models, gateways, new MonthlyCapService(db, new RunsRepository(db), clock), clock);
 }
 
 /** A deployment without LLM_KEK_DIR. */
 function withoutStorage(): LlmKeysService {
-  return new LlmKeysService(db, undefined, probe, resolve, models, new MonthlyCapService(db, new RunsRepository(db), clock), clock);
+  return new LlmKeysService(db, undefined, probe, resolve, models, gateways, new MonthlyCapService(db, new RunsRepository(db), clock), clock);
 }
 
 /** The service with another endpoint behind every probe. */
-function probing(answer: ProbeResult): LlmKeysService {
-  return new LlmKeysService(db, v1, () => Promise.resolve(answer), resolve, models, new MonthlyCapService(db, new RunsRepository(db), clock), clock);
+function probing(answer: KeyCheck): LlmKeysService {
+  return new LlmKeysService(db, v1, () => Promise.resolve(answer), resolve, models, gateways, new MonthlyCapService(db, new RunsRepository(db), clock), clock);
 }
 
 function signedIn(id: string, minutesAgo = 1): SessionUser {
@@ -285,7 +288,7 @@ describe("LlmKeysService's targets", () => {
 
 describe("LlmKeysService at a run's start", () => {
   const SETTINGS = "https://macaron.example.test/settings/key";
-  let chosen: ChosenKey = { id: "", name: "" };
+  let chosen: ChosenKey = { id: "", name: "", endpointId: "" };
 
   it("gives the endpoint and secret of the key chosen, checked with the endpoint first", async () => {
     await keys().add(signedIn("user-b"), { name: "Bob's", endpointId, key: OTHER });
@@ -293,7 +296,7 @@ describe("LlmKeysService at a run's start", () => {
     if (!("key" in picked)) throw new Error("no key");
     chosen = picked.key;
     const before = clock.now();
-    expect(await keys().upstreamFor("user-b", chosen, SETTINGS)).toEqual({ upstream: { endpointId, baseUrl: "https://api.anthropic.example", key: OTHER, last4: "5678" } });
+    expect(await keys().upstreamFor("user-b", chosen, SETTINGS)).toEqual({ upstream: { endpointId, baseUrl: "https://api.anthropic.example", key: OTHER, gateway: { providerType: "anthropic", aliases: false }, last4: "5678" } });
     const [row] = await db.select().from(llmKeys).where(eq(llmKeys.userId, "user-b"));
     expect(row?.validatedAt.getTime()).toBeGreaterThan(before.getTime());
     // Never another user's key, whatever id is asked for.

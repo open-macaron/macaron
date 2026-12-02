@@ -18,9 +18,9 @@ import { keyDeletedMeanwhile, MonthlyCapService, monthStart } from "../accounts/
 import { UsersService } from "../accounts/users.service.ts";
 import { type ChosenKey, LlmKeysService } from "../keys/llm-keys.service.ts";
 import { violates } from "../db/constraint.ts";
-import { ModelPreferencesService, type RunModels } from "../keys/model-preferences.service.ts";
+import { type ModelNames, ModelPreferencesService } from "../keys/model-preferences.service.ts";
 import { BudgetService, type RunKeyRef } from "../budget/budget.service.ts";
-import { PriceList } from "../budget/price-list.ts";
+import { keyRunModels, RunModelResolver, runModelRows } from "../catalog/run-model-resolver.ts";
 import type { Route } from "../routing/routes.ts";
 import { decideSettlement, SETTLE_RECHECK_MS } from "../budget/settlement.ts";
 import { Clock } from "../common/clock.ts";
@@ -37,7 +37,7 @@ import { Publisher } from "../publish/publisher.ts";
 import { PullDiffReader } from "../review/pull-diff.ts";
 import { ArtifactDownloader, ArtifactInvalid, readArtifact } from "./artifact.ts";
 import { OidcVerifier } from "./oidc-verifier.ts";
-import { keyModels, runLimitTokens, runLimitUsd, tokenBudgetExhausted } from "./run-limit.ts";
+import { runLimitTokens, runLimitUsd, tokenBudgetExhausted } from "./run-limit.ts";
 import { runUrl } from "./run-url.ts";
 import { type LedgerAttribution, type RunRecord, RunsRepository, type ThreadRecord } from "./runs.repository.ts";
 
@@ -79,9 +79,9 @@ function keyOf(run: RunRecord): RunKeyRef | undefined {
 
 /**
  * A full review's rule sessions run on the payer's review model, named in the context (and allowed
- * by the key, `keyModels`) when it isn't the run's.
+ * by the key, `keyRunModels`) when it isn't the run's.
  */
-export function withRuleModel(context: RunContext, mode: Mode, models: RunModels): RunContext {
+export function withRuleModel(context: RunContext, mode: Mode, models: ModelNames): RunContext {
   const { review } = context;
   if (mode !== "full_review" || review === undefined || models.reviewModel === models.model) return context;
   return { ...context, review: { ...review, model: models.reviewModel } };
@@ -112,31 +112,41 @@ export class RunLauncher {
     private readonly preferences: ModelPreferencesService,
     private readonly caps: MonthlyCapService,
     private readonly forks: ForkRegistry,
-    private readonly prices: PriceList,
+    private readonly models: RunModelResolver,
   ) {}
 
   async launch(request: LaunchRequest): Promise<LaunchOutcome> {
     const checked = await this.check(request);
     if ("outcome" in checked) return checked.outcome;
-    // Last, as it asks the payer's endpoint: whoever asked pays, on their own key.
     const { payer, llmKey } = checked;
     const settings = this.settings;
-    const resolved = await this.keys.upstreamFor(payer.userId, llmKey, settings);
-    if ("refusal" in resolved) return { kind: "refused", reason: resolved.refusal };
-    const { upstream } = resolved;
-
     const { config, thread, route } = request;
     const mode = route.mode;
-    // The payer's picks come first: one that lost its price refuses the run.
+    // The payer's picks come first: one no longer offered refuses the run.
     const chosen = await this.preferences.resolve(payer.userId, mode, config, settings);
     if ("refusal" in chosen) return { kind: "refused", reason: chosen.refusal };
-    const { models } = chosen;
-    const context = withRuleModel(request.context, mode, models);
+    const names = chosen.models;
+    const context = withRuleModel(request.context, mode, names);
+    // The key's endpoint must offer them at a price: those prices are the run's.
+    const priced = await this.models.forNames(llmKey.endpointId, { model: names.model, fast: names.fastModel, review: context.review?.model }, settings);
+    if ("refusal" in priced) return { kind: "refused", reason: priced.refusal };
+    const { models } = priced;
+    const allowed = keyRunModels(models);
     const limitUsd = runLimitUsd(config, mode, context);
-    const limitTokens = runLimitTokens(keyModels(models, context), (model) => this.prices.runTokens(model));
+    const limitTokens = runLimitTokens(
+      allowed.map((model) => model.name),
+      (name) => {
+        const price = allowed.find((model) => model.name === name)?.price;
+        return price?.free === true ? price.maxRunTokens : undefined;
+      },
+    );
     // Runs on free models cost $0: their key's token cap bounds them instead, with the same words.
     const overTokens = limitTokens === undefined ? undefined : await this.caps.tokenRefusal(llmKey.id, limitTokens, settings);
     if (overTokens !== undefined) return { kind: "refused", reason: overTokens };
+    // Last, as it unseals the key and asks the payer's endpoint: whoever asked pays, on their own key.
+    const resolved = await this.keys.upstreamFor(payer.userId, llmKey, settings);
+    if ("refusal" in resolved) return { kind: "refused", reason: resolved.refusal };
+    const { upstream } = resolved;
     let run: RunRecord;
     try {
       run = await this.runs.createRun({
@@ -144,8 +154,8 @@ export class RunLauncher {
         ticket: Ticket.parse(`t_${randomBytes(32).toString("base64url")}`),
         mode,
         harness: config.harness,
-        model: models.model,
-        fastModel: models.fastModel,
+        model: names.model,
+        fastModel: names.fastModel,
         context,
         route,
         limitMicros: toMicros(limitUsd),
@@ -153,6 +163,7 @@ export class RunLauncher {
         triggerGithubId: request.triggerGithubId,
         payerId: payer.userId,
         llmKeyId: llmKey.id,
+        models: runModelRows(models),
       });
     } catch (error: unknown) {
       // The key was deleted since it was chosen: refused, as if it had been before.
@@ -163,7 +174,6 @@ export class RunLauncher {
     let key: RunKeyRef | undefined;
     let dispatched: RunRecord;
     try {
-      const allowed = keyModels(run, context);
       const minted = await this.budget.mint(run.id, { usd: limitUsd, tokens: limitTokens }, config.timeoutMinutes + KEY_GRACE_MINUTES, allowed, upstream);
       key = minted;
       await this.keys.recordUse(payer.userId, run.id, llmKey, upstream);
@@ -290,7 +300,8 @@ export class RunLauncher {
     const observedMicros: UsdMicros = key === undefined ? 0 : await this.budget.usage(key, since);
     const decision = decideSettlement({
       redeemed: run.redeemedAt !== null,
-      allModelsFree: keyModels(run, run.context).every((model) => this.prices.isFree(model)),
+      // What the run was minted with; a run from before run_models waits for its reading instead.
+      allModelsFree: (await this.models.allFree(run.id)) ?? false,
       observedMicros,
       previousMicros,
       sinceFinishMs: now.getTime() - (run.finishedAt ?? run.createdAt).getTime(),

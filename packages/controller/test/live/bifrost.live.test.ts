@@ -3,17 +3,24 @@ import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import { BifrostKeys } from "../../src/budget/bifrost-keys.ts";
 import { BudgetService, RUN_KEY_PREFIX } from "../../src/budget/budget.service.ts";
-import { PriceList } from "../../src/budget/price-list.ts";
+import type { KeyModel, Upstream } from "../../src/budget/run-keys.ts";
 import { SystemClock } from "../../src/common/clock.ts";
-import { liveBifrost, liveUpstream } from "../support/live.ts";
+import { liveBifrost, liveUpstream, pinnedModels } from "../support/live.ts";
 
 const env = liveBifrost();
 const user = liveUpstream();
 
-/** The models a Bifrost deployment allows runs to use: each must be priced, or free and capped by tokens. */
+const pinned = pinnedModels();
+function pinnedModel(name: string): KeyModel {
+  const model = pinned.get(name);
+  if (model === undefined) throw new Error(`${name} isn't priced in pricing.json`);
+  return model;
+}
+/** The models a run's key may use, at the prices production was seeded with. */
 const MODELS = ["claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"];
 /** Free on EnMaaS, and capped by tokens by the pinned list. */
 const FREE_MODEL = "rits/deepseek-ai/DeepSeek-V4.1-Flash-1017";
+const GATEWAY = { providerType: "anthropic", aliases: false } satisfies Upstream["gateway"];
 
 /** Whether the developer's endpoint serves the free model: the token-cap test skips otherwise. */
 async function listsFree(): Promise<boolean> {
@@ -47,16 +54,16 @@ async function settle(): Promise<void> {
 describe.skipIf(env === undefined || user === undefined)("Bifrost run keys over a user's key (live)", () => {
   it("bills a run to its payer's key alone, refuses requests without its virtual key, charges every allowed model, and takes the key out of Bifrost at freeze", { timeout: 180_000 }, async () => {
     if (env === undefined || user === undefined) return;
-    const keys = new BifrostKeys(env, PriceList.fromFile(env.pricingFile));
+    const keys = new BifrostKeys(env);
     const budget = new BudgetService(keys, new SystemClock());
     await budget.onModuleInit();
     // A fresh endpoint each time: its provider is created, priced, and must work at once.
     const endpointId = randomUUID();
     const runId = `live-test-${String(Date.now())}`;
 
-    const key = await budget.mint(runId, { usd: 0.05 }, 10, MODELS, { endpointId, ...user });
+    const key = await budget.mint(runId, { usd: 0.05 }, 10, MODELS.map(pinnedModel), { endpointId, ...user, gateway: GATEWAY });
     // Another user's run on the same endpoint, with a key the endpoint refuses.
-    const other = await budget.mint(`${runId}-other`, { usd: 0.05 }, 10, MODELS, { endpointId, baseUrl: user.baseUrl, key: "sk-ant-not-a-real-key-0000" });
+    const other = await budget.mint(`${runId}-other`, { usd: 0.05 }, 10, MODELS.map(pinnedModel), { endpointId, baseUrl: user.baseUrl, key: "sk-ant-not-a-real-key-0000", gateway: GATEWAY });
     try {
       let spent = await budget.usage(key, new Date());
       expect(spent).toBe(0);
@@ -78,7 +85,6 @@ describe.skipIf(env === undefined || user === undefined)("Bifrost run keys over 
 
       // Outside the key's allowlist: Bifrost can't route it for this key (400) or refuses it (403).
       expect([400, 403]).toContain((await message(key.key, "claude-sonnet-4-6")).status);
-      await expect(budget.mint(`${runId}-unpriced`, { usd: 0.05 }, 10, ["claude-sonnet-4-6"], { endpointId, ...user })).rejects.toThrow(/no price or free mark for claude-sonnet-4-6/);
 
       await budget.freeze(key);
       expect((await message(key.key, "claude-haiku-5-5")).status).toBe(403);
@@ -100,12 +106,12 @@ describe.skipIf(env === undefined || user === undefined)("Bifrost run keys over 
   it("stops a key at its token cap on a free model", { timeout: 180_000 }, async () => {
     if (env === undefined || user === undefined) return;
     if (!(await listsFree())) return;
-    const keys = new BifrostKeys(env, PriceList.fromFile(env.pricingFile));
+    const keys = new BifrostKeys(env);
     const budget = new BudgetService(keys, new SystemClock());
     const endpointId = randomUUID();
     const runId = `live-free-${String(Date.now())}`;
     // 50 tokens: well under one request, so the cap binds after the first one is counted.
-    const key = await budget.mint(runId, { usd: 0.05, tokens: 50 }, 10, [FREE_MODEL], { endpointId, ...user });
+    const key = await budget.mint(runId, { usd: 0.05, tokens: 50 }, 10, [pinnedModel(FREE_MODEL)], { endpointId, ...user, gateway: GATEWAY });
     try {
       const statuses: number[] = [];
       for (let attempt = 0; attempt < 8; attempt++) {

@@ -1,0 +1,1310 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "d0fcab41-e8cc-468d-9661-9cbec2c39713",
+  "prevIds": [
+    "c84e0418-1155-40fc-b3b9-3286d72bb810"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_enum",
+      "statementTarget": [
+        "enum",
+        "public",
+        "endpoint_provider"
+      ],
+      "writes": [
+        "s|enum|public.endpoint_provider",
+        "n|enum|public.endpoint_provider",
+        "e|enum|public.endpoint_provider",
+        "n|type|public.endpoint_provider"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_enum",
+      "statementTarget": [
+        "enum",
+        "public",
+        "llm_price_source"
+      ],
+      "writes": [
+        "s|enum|public.llm_price_source",
+        "n|enum|public.llm_price_source",
+        "e|enum|public.llm_price_source",
+        "n|type|public.llm_price_source"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_enum",
+      "statementTarget": [
+        "enum",
+        "public",
+        "run_model_role"
+      ],
+      "writes": [
+        "s|enum|public.run_model_role",
+        "n|enum|public.run_model_role",
+        "e|enum|public.run_model_role",
+        "n|type|public.run_model_role"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "llm_endpoint_models"
+      ],
+      "writes": [
+        "s|tbl|public.llm_endpoint_models",
+        "n|tbl|public.llm_endpoint_models",
+        "e|tbl|public.llm_endpoint_models",
+        "n|rel|public.llm_endpoint_models",
+        "n|type|public.llm_endpoint_models",
+        "n|rel|public.llm_endpoint_models_pkey"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "llm_model_prices"
+      ],
+      "writes": [
+        "s|tbl|public.llm_model_prices",
+        "n|tbl|public.llm_model_prices",
+        "e|tbl|public.llm_model_prices",
+        "n|rel|public.llm_model_prices",
+        "n|type|public.llm_model_prices",
+        "n|rel|public.llm_model_prices_pkey"
+      ],
+      "reads": [
+        "n|sch|public",
+        "n|enum|public.llm_price_source"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "run_models"
+      ],
+      "writes": [
+        "s|tbl|public.run_models",
+        "n|tbl|public.run_models",
+        "e|tbl|public.run_models",
+        "n|rel|public.run_models",
+        "n|type|public.run_models",
+        "n|rel|public.run_models_pkey"
+      ],
+      "reads": [
+        "n|sch|public",
+        "n|enum|public.run_model_role"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "llm_endpoints",
+        "provider"
+      ],
+      "writes": [
+        "s|col|public.llm_endpoints.provider",
+        "n|col|public.llm_endpoints.provider",
+        "e|col|public.llm_endpoints.provider"
+      ],
+      "reads": [
+        "n|tbl|public.llm_endpoints",
+        "n|sch|public",
+        "n|enum|public.endpoint_provider"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "llm_endpoints",
+        "default_model_id"
+      ],
+      "writes": [
+        "s|col|public.llm_endpoints.default_model_id",
+        "n|col|public.llm_endpoints.default_model_id",
+        "e|col|public.llm_endpoints.default_model_id"
+      ],
+      "reads": [
+        "n|tbl|public.llm_endpoints",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "llm_endpoints",
+        "default_fast_model_id"
+      ],
+      "writes": [
+        "s|col|public.llm_endpoints.default_fast_model_id",
+        "n|col|public.llm_endpoints.default_fast_model_id",
+        "e|col|public.llm_endpoints.default_fast_model_id"
+      ],
+      "reads": [
+        "n|tbl|public.llm_endpoints",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "llm_endpoint_models",
+        "llm_endpoint_models_endpoint_name"
+      ],
+      "writes": [
+        "s|idx|public.llm_endpoint_models_endpoint_name",
+        "n|idx|public.llm_endpoint_models_endpoint_name",
+        "e|idx|public.llm_endpoint_models_endpoint_name",
+        "n|rel|public.llm_endpoint_models_endpoint_name"
+      ],
+      "reads": [
+        "n|tbl|public.llm_endpoint_models",
+        "n|sch|public",
+        "n|col|public.llm_endpoint_models.endpoint_id",
+        "n|col|public.llm_endpoint_models.name"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "llm_endpoint_models",
+        "llm_endpoint_models_endpoint_id"
+      ],
+      "writes": [
+        "s|idx|public.llm_endpoint_models_endpoint_id",
+        "n|idx|public.llm_endpoint_models_endpoint_id",
+        "e|idx|public.llm_endpoint_models_endpoint_id",
+        "n|rel|public.llm_endpoint_models_endpoint_id"
+      ],
+      "reads": [
+        "n|tbl|public.llm_endpoint_models",
+        "n|sch|public",
+        "n|col|public.llm_endpoint_models.endpoint_id",
+        "n|col|public.llm_endpoint_models.id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "llm_model_prices",
+        "llm_model_prices_model_id"
+      ],
+      "writes": [
+        "s|idx|public.llm_model_prices_model_id",
+        "n|idx|public.llm_model_prices_model_id",
+        "e|idx|public.llm_model_prices_model_id",
+        "n|rel|public.llm_model_prices_model_id"
+      ],
+      "reads": [
+        "n|tbl|public.llm_model_prices",
+        "n|sch|public",
+        "n|col|public.llm_model_prices.model_id",
+        "n|col|public.llm_model_prices.id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "llm_model_prices",
+        "llm_model_prices_model_at"
+      ],
+      "writes": [
+        "s|idx|public.llm_model_prices_model_at",
+        "n|idx|public.llm_model_prices_model_at",
+        "e|idx|public.llm_model_prices_model_at",
+        "n|rel|public.llm_model_prices_model_at"
+      ],
+      "reads": [
+        "n|tbl|public.llm_model_prices",
+        "n|sch|public",
+        "n|col|public.llm_model_prices.model_id",
+        "n|col|public.llm_model_prices.created_at"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "run_models",
+        "run_models_model"
+      ],
+      "writes": [
+        "s|idx|public.run_models_model",
+        "n|idx|public.run_models_model",
+        "e|idx|public.run_models_model",
+        "n|rel|public.run_models_model"
+      ],
+      "reads": [
+        "n|tbl|public.run_models",
+        "n|sch|public",
+        "n|col|public.run_models.model_id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "llm_endpoint_models"
+      ],
+      "writes": [
+        "s|fk|public.llm_endpoint_models.llm_endpoint_models_endpoint_id_llm_endpoints_id_fkey",
+        "n|fk|public.llm_endpoint_models.llm_endpoint_models_endpoint_id_llm_endpoints_id_fkey",
+        "e|fk|public.llm_endpoint_models.llm_endpoint_models_endpoint_id_llm_endpoints_id_fkey",
+        "n|con|public.llm_endpoint_models.llm_endpoint_models_endpoint_id_llm_endpoints_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.llm_endpoint_models",
+        "n|sch|public",
+        "n|tbl|public.llm_endpoints",
+        "n|sch|public",
+        "n|col|public.llm_endpoint_models.endpoint_id",
+        "n|col|public.llm_endpoints.id",
+        "e|uniqueness|public.llm_endpoints.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "llm_endpoint_models"
+      ],
+      "writes": [
+        "s|fk|public.llm_endpoint_models.llm_endpoint_models_price_fkey",
+        "n|fk|public.llm_endpoint_models.llm_endpoint_models_price_fkey",
+        "e|fk|public.llm_endpoint_models.llm_endpoint_models_price_fkey",
+        "n|con|public.llm_endpoint_models.llm_endpoint_models_price_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.llm_endpoint_models",
+        "n|sch|public",
+        "n|tbl|public.llm_model_prices",
+        "n|sch|public",
+        "n|col|public.llm_endpoint_models.id",
+        "n|col|public.llm_endpoint_models.price_id",
+        "n|col|public.llm_model_prices.model_id",
+        "n|col|public.llm_model_prices.id",
+        "e|uniqueness|public.llm_model_prices.id.model_id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "llm_endpoints"
+      ],
+      "writes": [
+        "s|fk|public.llm_endpoints.llm_endpoints_default_model_fkey",
+        "n|fk|public.llm_endpoints.llm_endpoints_default_model_fkey",
+        "e|fk|public.llm_endpoints.llm_endpoints_default_model_fkey",
+        "n|con|public.llm_endpoints.llm_endpoints_default_model_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.llm_endpoints",
+        "n|sch|public",
+        "n|tbl|public.llm_endpoint_models",
+        "n|sch|public",
+        "n|col|public.llm_endpoints.id",
+        "n|col|public.llm_endpoints.default_model_id",
+        "n|col|public.llm_endpoint_models.endpoint_id",
+        "n|col|public.llm_endpoint_models.id",
+        "e|uniqueness|public.llm_endpoint_models.endpoint_id.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "llm_endpoints"
+      ],
+      "writes": [
+        "s|fk|public.llm_endpoints.llm_endpoints_default_fast_model_fkey",
+        "n|fk|public.llm_endpoints.llm_endpoints_default_fast_model_fkey",
+        "e|fk|public.llm_endpoints.llm_endpoints_default_fast_model_fkey",
+        "n|con|public.llm_endpoints.llm_endpoints_default_fast_model_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.llm_endpoints",
+        "n|sch|public",
+        "n|tbl|public.llm_endpoint_models",
+        "n|sch|public",
+        "n|col|public.llm_endpoints.id",
+        "n|col|public.llm_endpoints.default_fast_model_id",
+        "n|col|public.llm_endpoint_models.endpoint_id",
+        "n|col|public.llm_endpoint_models.id",
+        "e|uniqueness|public.llm_endpoint_models.endpoint_id.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "llm_model_prices"
+      ],
+      "writes": [
+        "s|fk|public.llm_model_prices.llm_model_prices_model_id_llm_endpoint_models_id_fkey",
+        "n|fk|public.llm_model_prices.llm_model_prices_model_id_llm_endpoint_models_id_fkey",
+        "e|fk|public.llm_model_prices.llm_model_prices_model_id_llm_endpoint_models_id_fkey",
+        "n|con|public.llm_model_prices.llm_model_prices_model_id_llm_endpoint_models_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.llm_model_prices",
+        "n|sch|public",
+        "n|tbl|public.llm_endpoint_models",
+        "n|sch|public",
+        "n|col|public.llm_model_prices.model_id",
+        "n|col|public.llm_endpoint_models.id",
+        "e|uniqueness|public.llm_endpoint_models.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "llm_model_prices"
+      ],
+      "writes": [
+        "s|fk|public.llm_model_prices.llm_model_prices_set_by_users_id_fkey",
+        "n|fk|public.llm_model_prices.llm_model_prices_set_by_users_id_fkey",
+        "e|fk|public.llm_model_prices.llm_model_prices_set_by_users_id_fkey",
+        "n|con|public.llm_model_prices.llm_model_prices_set_by_users_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.llm_model_prices",
+        "n|sch|public",
+        "n|tbl|public.users",
+        "n|sch|public",
+        "n|col|public.llm_model_prices.set_by",
+        "n|col|public.users.id",
+        "e|uniqueness|public.users.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "run_models"
+      ],
+      "writes": [
+        "s|fk|public.run_models.run_models_run_id_runs_id_fkey",
+        "n|fk|public.run_models.run_models_run_id_runs_id_fkey",
+        "e|fk|public.run_models.run_models_run_id_runs_id_fkey",
+        "n|con|public.run_models.run_models_run_id_runs_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.run_models",
+        "n|sch|public",
+        "n|tbl|public.runs",
+        "n|sch|public",
+        "n|col|public.run_models.run_id",
+        "n|col|public.runs.id",
+        "e|uniqueness|public.runs.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "run_models"
+      ],
+      "writes": [
+        "s|fk|public.run_models.run_models_price_fkey",
+        "n|fk|public.run_models.run_models_price_fkey",
+        "e|fk|public.run_models.run_models_price_fkey",
+        "n|con|public.run_models.run_models_price_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.run_models",
+        "n|sch|public",
+        "n|tbl|public.llm_model_prices",
+        "n|sch|public",
+        "n|col|public.run_models.model_id",
+        "n|col|public.run_models.price_id",
+        "n|col|public.llm_model_prices.model_id",
+        "n|col|public.llm_model_prices.id",
+        "e|uniqueness|public.llm_model_prices.id.model_id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "llm_endpoint_models",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "llm_model_prices",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "run_models",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "endpoint_provider",
+        "values": [
+          "generic",
+          "openrouter"
+        ],
+        "entityType": "enums"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "llm_price_source",
+        "values": [
+          "seed",
+          "upload",
+          "feed"
+        ],
+        "entityType": "enums"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "run_model_role",
+        "values": [
+          "model",
+          "fast",
+          "review"
+        ],
+        "entityType": "enums"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "llm_endpoint_models",
+        "name": "id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "gen_random_uuid()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "llm_endpoint_models",
+        "name": "endpoint_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "llm_endpoint_models",
+        "name": "name",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "llm_endpoint_models",
+        "name": "upstream_id",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "llm_endpoint_models",
+        "name": "label",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "llm_endpoint_models",
+        "name": "reads_images",
+        "type": "boolean",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "llm_endpoint_models",
+        "name": "offered",
+        "type": "boolean",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "false",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "llm_endpoint_models",
+        "name": "price_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "llm_endpoint_models",
+        "name": "created_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "llm_endpoint_models",
+        "name": "updated_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "llm_endpoints",
+        "name": "provider",
+        "type": "endpoint_provider",
+        "typeSchema": "public",
+        "notNull": true,
+        "dimensions": 0,
+        "default": "'generic'",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "llm_endpoints",
+        "name": "default_model_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "llm_endpoints",
+        "name": "default_fast_model_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "llm_model_prices",
+        "name": "id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "gen_random_uuid()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "llm_model_prices",
+        "name": "model_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "llm_model_prices",
+        "name": "source",
+        "type": "llm_price_source",
+        "typeSchema": "public",
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "llm_model_prices",
+        "name": "set_by",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "llm_model_prices",
+        "name": "free",
+        "type": "boolean",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "llm_model_prices",
+        "name": "max_run_tokens",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "llm_model_prices",
+        "name": "patch",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "llm_model_prices",
+        "name": "created_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "run_models",
+        "name": "run_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "run_models",
+        "name": "role",
+        "type": "run_model_role",
+        "typeSchema": "public",
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "run_models",
+        "name": "model_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "run_models",
+        "name": "price_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "llm_endpoint_models",
+        "name": "llm_endpoint_models_endpoint_name",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "endpoint_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "name",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "llm_endpoint_models",
+        "name": "llm_endpoint_models_endpoint_id",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "endpoint_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "llm_model_prices",
+        "name": "llm_model_prices_model_id",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "model_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "llm_model_prices",
+        "name": "llm_model_prices_model_at",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "model_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "created_at",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "run_models",
+        "name": "run_models_model",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "model_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "llm_endpoint_models",
+        "name": "llm_endpoint_models_endpoint_id_llm_endpoints_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "endpoint_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "llm_endpoints",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "RESTRICT",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "llm_endpoint_models",
+        "name": "llm_endpoint_models_price_fkey",
+        "nameExplicit": true,
+        "columns": [
+          "id",
+          "price_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "llm_model_prices",
+        "columnsTo": [
+          "model_id",
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "RESTRICT",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "llm_endpoints",
+        "name": "llm_endpoints_default_model_fkey",
+        "nameExplicit": true,
+        "columns": [
+          "id",
+          "default_model_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "llm_endpoint_models",
+        "columnsTo": [
+          "endpoint_id",
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "RESTRICT",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "llm_endpoints",
+        "name": "llm_endpoints_default_fast_model_fkey",
+        "nameExplicit": true,
+        "columns": [
+          "id",
+          "default_fast_model_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "llm_endpoint_models",
+        "columnsTo": [
+          "endpoint_id",
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "RESTRICT",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "llm_model_prices",
+        "name": "llm_model_prices_model_id_llm_endpoint_models_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "model_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "llm_endpoint_models",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "RESTRICT",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "llm_model_prices",
+        "name": "llm_model_prices_set_by_users_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "set_by"
+        ],
+        "schemaTo": "public",
+        "tableTo": "users",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "RESTRICT",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "run_models",
+        "name": "run_models_run_id_runs_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "run_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "runs",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "RESTRICT",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "run_models",
+        "name": "run_models_price_fkey",
+        "nameExplicit": true,
+        "columns": [
+          "model_id",
+          "price_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "llm_model_prices",
+        "columnsTo": [
+          "model_id",
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "RESTRICT",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "run_models",
+        "name": "run_models_pkey",
+        "columns": [
+          "run_id",
+          "role"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "llm_endpoint_models",
+        "name": "llm_endpoint_models_pkey",
+        "columns": [
+          "id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "llm_model_prices",
+        "name": "llm_model_prices_pkey",
+        "columns": [
+          "id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "llm_model_prices",
+        "name": "llm_model_prices_free_or_priced",
+        "value": "(\"free\" AND \"max_run_tokens\" > 0 AND \"patch\" IS NULL) OR (NOT \"free\" AND \"patch\" IS NOT NULL AND \"max_run_tokens\" IS NULL)",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "llm_model_prices",
+        "name": "llm_model_prices_feed_never_free",
+        "value": "NOT \"free\" OR \"source\" <> 'feed'",
+        "entityType": "checks"
+      }
+    }
+  ]
+}

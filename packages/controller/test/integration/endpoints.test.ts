@@ -6,6 +6,7 @@ import { FieldRefused } from "../../src/common/errors.ts";
 import { connectAndMigrate, type Db } from "../../src/db/db.module.ts";
 import { adminAudit, llmEndpoints, users } from "../../src/db/schema.ts";
 import { EndpointsService } from "../../src/endpoints/endpoints.service.ts";
+import { catalogService, PRICING } from "../support/catalog.ts";
 import { testEnv } from "../support/env.ts";
 import { startPostgres } from "../support/postgres.ts";
 
@@ -32,7 +33,7 @@ beforeAll(async () => {
   container = await startPostgres();
   db = await connectAndMigrate(container.getConnectionUri());
   await db.insert(users).values({ id: admin.id, name: "The Octocat", email: "octocat@example.test", githubId: 1, githubLogin: admin.githubLogin, role: "admin", capabilities: Capability.options });
-  service = new EndpointsService(db, testEnv({ LLM_ENDPOINT_DEFAULTS: defaults }), resolve);
+  service = new EndpointsService(db, testEnv({ LLM_ENDPOINT_DEFAULTS: defaults }), resolve, catalogService(db));
 });
 afterAll(async () => {
   await db.$client.end();
@@ -64,18 +65,29 @@ describe("EndpointsService", () => {
     expect(after[0]?.enabled).toBe(false);
   });
 
-  it("approves an endpoint on a public host, with an audit record", async () => {
-    const endpoint = await service.approve({ name: "Company gateway", baseUrl: "https://gateway.example", pricingNote: "Billed by the company." }, admin);
-    expect(endpoint).toMatchObject({ name: "Company gateway", baseUrl: "https://gateway.example", enabled: true, createdBy: "octocat", pricingNote: "Billed by the company." });
-    const [audit] = await db.select().from(adminAudit).where(eq(adminAudit.target, `endpoint:${endpoint.id}`));
-    expect(audit).toMatchObject({ action: "endpoint.approve", actorId: admin.id });
+  it("approves an endpoint on a public host with its catalog, audited", async () => {
+    const endpoint = await service.approve({ provider: "generic", name: "Company gateway", baseUrl: "https://gateway.example", pricingNote: "Billed by the company.", pricing: PRICING }, admin);
+    expect(endpoint).toMatchObject({ name: "Company gateway", provider: "generic", baseUrl: "https://gateway.example", enabled: true, createdBy: "octocat", pricingNote: "Billed by the company." });
+    const audits = await db.select().from(adminAudit).where(eq(adminAudit.target, `endpoint:${endpoint.id}`));
+    expect(audits.map((audit) => [audit.action, audit.actorId])).toEqual(expect.arrayContaining([["endpoint.approve", admin.id], ["endpoint.pricing", admin.id]]));
+    const models = await catalogService(db).listModels(endpoint.id);
+    expect(models.map((model) => [model.name, model.offered, model.price?.free])).toEqual([
+      ["claude-haiku-5-5", true, false],
+      ["claude-sonnet-5-5", true, false],
+      ["free-preview", true, true],
+    ]);
+  });
+
+  it("starts the deployment's defaults with an empty catalog, for an administrator to fill", async () => {
+    const [anthropic] = await service.list();
+    expect(await catalogService(db).listModels(anthropic?.id ?? "")).toEqual([]);
   });
 
   it("refuses a private host, an unresolvable one, and a base URL already approved", async () => {
-    expect((await refusal(service.approve({ name: "Internal", baseUrl: "https://internal.example", pricingNote: null }, admin))).message).toMatch(/private or reserved/);
-    expect((await refusal(service.approve({ name: "Metadata", baseUrl: "https://169.254.169.254", pricingNote: null }, admin))).field).toBe("baseUrl");
-    expect((await refusal(service.approve({ name: "Nowhere", baseUrl: "https://nowhere.example", pricingNote: null }, admin))).message).toMatch(/doesn't resolve/);
-    expect((await refusal(service.approve({ name: "Again", baseUrl: "https://gateway.example", pricingNote: null }, admin))).message).toMatch(/already an endpoint/);
+    expect((await refusal(service.approve({ provider: "generic", name: "Internal", baseUrl: "https://internal.example", pricingNote: null, pricing: PRICING }, admin))).message).toMatch(/private or reserved/);
+    expect((await refusal(service.approve({ provider: "generic", name: "Metadata", baseUrl: "https://169.254.169.254", pricingNote: null, pricing: PRICING }, admin))).field).toBe("baseUrl");
+    expect((await refusal(service.approve({ provider: "generic", name: "Nowhere", baseUrl: "https://nowhere.example", pricingNote: null, pricing: PRICING }, admin))).message).toMatch(/doesn't resolve/);
+    expect((await refusal(service.approve({ provider: "generic", name: "Again", baseUrl: "https://gateway.example", pricingNote: null, pricing: PRICING }, admin))).message).toMatch(/already an endpoint/);
   });
 
   it("enables and disables, audited; only enabled endpoints are offered", async () => {

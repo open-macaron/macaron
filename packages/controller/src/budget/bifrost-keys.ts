@@ -4,8 +4,9 @@ import { UpstreamError } from "../common/errors.ts";
 import type { BifrostEnv } from "../config/env.ts";
 import type { AddProviderRequest, CreatePricingOverrideRequest, CreateVirtualKeyData, Key, UpdateVirtualKeyData } from "../generated/bifrost/types.gen.ts";
 import { zKey, zListPricingOverridesResponse, zProviderResponse, zRateLimit, zVirtualKey } from "../generated/bifrost/zod.gen.ts";
-import type { PriceList, PricePatch } from "./price-list.ts";
-import { type KeyStatus, type ProvisionedKey, RunKeys, type RunLimits, type TokenUsage, type Upstream } from "./run-keys.ts";
+import type { Gateway } from "@open-macaron/providers";
+import type { ModelPrice } from "@open-macaron/contracts";
+import { type KeyModel, type KeyStatus, type ProvisionedKey, RunKeys, type RunLimits, type TokenUsage, type Upstream } from "./run-keys.ts";
 
 /** Only the fields we use: the rest of Bifrost's objects can change without breaking us. */
 const CreatedKey = z.object({ virtual_key: zVirtualKey.pick({ id: true, value: true }) });
@@ -40,14 +41,19 @@ const BUDGET_RESET = "1Y";
 
 /** Bifrost's provider request, with a name of our own: the generated type only lists built-in providers. */
 type EndpointProviderRequest = Omit<AddProviderRequest, "provider"> & { provider: string };
-/** A price override, its patch checked against Bifrost's field names when the price list is read. */
-type PriceOverrideRequest = Omit<CreatePricingOverrideRequest, "patch"> & { patch: PricePatch };
+/** A price override, its patch checked against Bifrost's field names when the catalog stored it. */
+type PriceOverrideRequest = Omit<CreatePricingOverrideRequest, "patch"> & { patch: Readonly<Record<string, number>> };
+
+/** What Bifrost charges for a model: its prices, or zero for a free one (its runs are capped by tokens instead). */
+export function bifrostPatch(price: ModelPrice): Readonly<Record<string, number>> {
+  return price.free ? { input_cost_per_token: 0, output_cost_per_token: 0 } : price.patch;
+}
 const StoredPatch = z.record(z.string(), z.unknown());
 
 /**
  * Run keys as Bifrost virtual keys over the key of whoever the run is billed to. Each approved
  * endpoint is a Bifrost provider (`macaron-ep-<endpoint id>`), ensured before every mint since a
- * Bifrost restart drops providers created at runtime, and priced from the pinned list. A run's
+ * Bifrost restart drops providers created at runtime, and priced from its catalog. A run's
  * user key is added to it for that run only, and its virtual key may use that key alone
  * (`key_ids`): no run can spend another user's key. Authenticated with Bifrost's admin
  * credentials, which never leave this class; the admin API is reachable on the internal network only.
@@ -59,10 +65,7 @@ export class BifrostKeys extends RunKeys {
   private readonly logger = new Logger(BifrostKeys.name);
   private readonly authorization: string;
 
-  constructor(
-    private readonly settings: BifrostEnv,
-    private readonly prices: PriceList,
-  ) {
+  constructor(private readonly settings: BifrostEnv) {
     super();
     this.baseUrl = settings.publicUrl;
     this.authorization = `Basic ${Buffer.from(`${settings.username}:${settings.password}`).toString("base64")}`;
@@ -74,20 +77,23 @@ export class BifrostKeys extends RunKeys {
     this.logger.log("Bifrost keys over users' endpoints");
   }
 
-  /** Models the pinned list neither prices nor marks free: Bifrost would charge them $0, and nothing would stop them. */
-  unbillable(models: readonly string[]): Promise<string[]> {
-    return Promise.resolve(this.prices.unbillable(models));
-  }
-
-  async create(name: string, limits: RunLimits, expiresAt: Date, models: readonly string[], upstream: Upstream): Promise<ProvisionedKey> {
-    const allowed = [...new Set(models)];
-    const unbillable = this.prices.unbillable(allowed);
-    if (unbillable.length > 0) throw new UpstreamError("bifrost", `no price or free mark for ${unbillable.join(", ")}: refusing a key nothing would limit`, undefined);
+  async create(name: string, limits: RunLimits, expiresAt: Date, models: readonly KeyModel[], upstream: Upstream): Promise<ProvisionedKey> {
+    const byName = new Map(models.map((model) => [model.name, model]));
+    const allowed = [...byName.keys()];
+    const aliased = [...byName.values()].filter((model) => model.upstreamId !== model.name);
+    if (aliased.length > 0 && !upstream.gateway.aliases) throw new UpstreamError("bifrost", `this endpoint's models can't be renamed (${aliased.map((model) => model.name).join(", ")})`, undefined);
 
     const provider = `${ENDPOINT_PROVIDER_PREFIX}${upstream.endpointId}`;
-    await this.ensureProvider(provider, upstream.baseUrl);
-    await this.ensurePrices(provider, allowed);
-    const userKey: Key = { id: name, name, value: upstream.key, models: allowed, weight: 1 };
+    await this.ensureProvider(provider, upstream.baseUrl, upstream.gateway);
+    await this.ensurePrices(provider, [...byName.values()]);
+    const userKey: Key = {
+      id: name,
+      name,
+      value: upstream.key,
+      models: allowed,
+      weight: 1,
+      ...(aliased.length === 0 ? {} : { aliases: Object.fromEntries(aliased.map((model) => [model.name, model.upstreamId])) }),
+    };
     // The key's id is the run key's name: settlement and the sweeper find it from the virtual key alone.
     const added = await this.request("add the run's upstream key", "POST", `/api/providers/${encodeURIComponent(provider)}/keys`, CreatedProviderKey, userKey);
     const keyId = added.id ?? name;
@@ -201,7 +207,7 @@ export class BifrostKeys extends RunKeys {
   }
 
   /** Creates the endpoint's provider when it's missing; an existing one must point at the same base URL. */
-  private async ensureProvider(provider: string, baseUrl: string): Promise<void> {
+  private async ensureProvider(provider: string, baseUrl: string, gateway: Gateway): Promise<void> {
     try {
       const existing = await this.request("read provider", "GET", `/api/providers/${encodeURIComponent(provider)}`, Provider);
       const current = existing.network_config?.base_url?.replace(/\/+$/, "");
@@ -214,7 +220,7 @@ export class BifrostKeys extends RunKeys {
       provider,
       network_config: { base_url: baseUrl },
       concurrency_and_buffer_size: { concurrency: CONCURRENCY, buffer_size: CONCURRENCY },
-      custom_provider_config: { base_provider_type: "anthropic", allowed_requests: ALLOWED_REQUESTS },
+      custom_provider_config: { base_provider_type: gateway.providerType, allowed_requests: ALLOWED_REQUESTS },
     };
     try {
       await this.request("create provider", "POST", "/api/providers", Ignored, body);
@@ -225,17 +231,16 @@ export class BifrostKeys extends RunKeys {
     }
   }
 
-  /** One provider-scoped price override per model, created or brought back to the pinned price. */
-  private async ensurePrices(provider: string, models: readonly string[]): Promise<void> {
+  /** One provider-scoped price override per model, created or brought back to its catalog price. */
+  private async ensurePrices(provider: string, models: readonly KeyModel[]): Promise<void> {
     const query = new URLSearchParams({ scope_kind: "provider", provider_id: provider });
     const listed = await this.request("list price overrides", "GET", `/api/governance/pricing-overrides?${query.toString()}`, Overrides);
     const existing = new Map<string, { readonly id: string | undefined; readonly patch: unknown }>();
     for (const override of listed.pricing_overrides ?? []) {
       if (override.pattern !== undefined) existing.set(override.pattern, { id: override.id, patch: override.patch });
     }
-    for (const model of models) {
-      const patch = this.prices.patch(model);
-      if (patch === undefined) throw new UpstreamError("bifrost", `no price for ${model}`, undefined);
+    for (const { name: model, price } of models) {
+      const patch = bifrostPatch(price);
       const current = existing.get(model);
       if (current === undefined) {
         const body: PriceOverrideRequest = { name: `${provider} ${model}`, scope_kind: "provider", provider_id: provider, match_type: "exact", pattern: model, request_types: PRICED_REQUESTS, patch };
@@ -294,8 +299,8 @@ export class BifrostKeys extends RunKeys {
   }
 }
 
-/** Whether Bifrost's stored patch holds exactly the pinned prices. */
-function samePrices(stored: unknown, wanted: PricePatch): boolean {
+/** Whether Bifrost's stored patch holds exactly the catalog's prices. */
+function samePrices(stored: unknown, wanted: Readonly<Record<string, number>>): boolean {
   const parsed = StoredPatch.safeParse(stored);
   if (!parsed.success) return false;
   const set = Object.entries(parsed.data).filter(([, value]) => value !== null && value !== undefined);
