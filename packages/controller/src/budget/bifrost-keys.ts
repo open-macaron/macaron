@@ -231,7 +231,7 @@ export class BifrostKeys extends RunKeys {
     }
   }
 
-  /** One provider-scoped price override per model, created or brought back to its catalog price. */
+  /** One provider-scoped price override per upstream model, created or brought back to its catalog price. */
   private async ensurePrices(provider: string, models: readonly KeyModel[]): Promise<void> {
     const query = new URLSearchParams({ scope_kind: "provider", provider_id: provider });
     const listed = await this.request("list price overrides", "GET", `/api/governance/pricing-overrides?${query.toString()}`, Overrides);
@@ -239,7 +239,8 @@ export class BifrostKeys extends RunKeys {
     for (const override of listed.pricing_overrides ?? []) {
       if (override.pattern !== undefined) existing.set(override.pattern, { id: override.id, patch: override.patch });
     }
-    for (const { name: model, price } of models) {
+    // Bifrost prices a request by the model it sends upstream: an aliased name's price is its upstream id's.
+    for (const { upstreamId: model, price } of models) {
       const patch = bifrostPatch(price);
       const current = existing.get(model);
       if (current === undefined) {
