@@ -11,7 +11,7 @@ import { MIGRATIONS_FOLDER } from "../../src/db/db.module.ts";
 import { startPostgres } from "../support/postgres.ts";
 
 /** The migration under test, hand-edited for its backfill: data written before it must survive it. */
-const MIGRATION = "20261201211426_multiple_llm_keys";
+const MIGRATION = "20261202083824_multiple_llm_keys";
 
 let container: StartedPostgreSqlContainer;
 let before = "";
@@ -71,9 +71,9 @@ describe(`migration ${MIGRATION}`, () => {
       { payer_id: "carol", llm_key_id: null },
       { payer_id: null, llm_key_id: null },
     ]);
-    // The users' caps moved to their keys.
-    const columns = await migrated.execute(sql`SELECT column_name FROM information_schema.columns WHERE table_name = 'users' AND column_name LIKE 'monthly%'`, "objects");
-    expect(columns).toEqual([]);
+    // Additive: a controller of the previous release still reads the users' caps during the rollout.
+    const columns = await migrated.execute(sql`SELECT column_name FROM information_schema.columns WHERE table_name = 'users' AND column_name LIKE 'monthly%' ORDER BY column_name`, "objects");
+    expect(columns).toEqual([{ column_name: "monthly_cap_micros" }, { column_name: "monthly_token_cap" }]);
     // One default per user from now on.
     await expect(
       migrated.execute(sql`INSERT INTO llm_keys (user_id, name, is_default, endpoint_id, kek_version, iv, ciphertext, tag, last4, validated_at) VALUES ('alice', 'Work', true, '00000000-0000-4000-8000-000000000001', 1, '\\x00', '\\x00', '\\x00', '0000', now())`),

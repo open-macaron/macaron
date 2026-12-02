@@ -14,6 +14,8 @@ ALTER TABLE "llm_keys" ADD COLUMN "is_default" boolean DEFAULT false NOT NULL;--
 ALTER TABLE "llm_keys" ADD COLUMN "monthly_cap_micros" bigint;--> statement-breakpoint
 ALTER TABLE "llm_keys" ADD COLUMN "monthly_token_cap" bigint DEFAULT 500000000;--> statement-breakpoint
 -- Each user's one key becomes their default, named after its endpoint, with the user's caps.
+-- users.monthly_cap_micros and monthly_token_cap stay, unused: a controller of the previous
+-- release reads them until the rollout ends, or after a rollback. A later migration drops them.
 UPDATE "llm_keys" SET
 	"name" = left("llm_endpoints"."name", 40),
 	"is_default" = true,
@@ -25,8 +27,6 @@ ALTER TABLE "llm_keys" ALTER COLUMN "name" SET NOT NULL;--> statement-breakpoint
 ALTER TABLE "runs" ADD COLUMN "llm_key_id" uuid;--> statement-breakpoint
 -- Every run so far was billed to its payer's one key: this month's spend stays counted against its caps.
 UPDATE "runs" SET "llm_key_id" = "llm_keys"."id" FROM "llm_keys" WHERE "llm_keys"."user_id" = "runs"."payer_id";--> statement-breakpoint
-ALTER TABLE "users" DROP COLUMN "monthly_cap_micros";--> statement-breakpoint
-ALTER TABLE "users" DROP COLUMN "monthly_token_cap";--> statement-breakpoint
 ALTER TABLE "llm_keys" DROP CONSTRAINT "llm_keys_pkey";--> statement-breakpoint
 ALTER TABLE "llm_keys" ADD PRIMARY KEY ("id");--> statement-breakpoint
 CREATE INDEX "llm_key_targets_key" ON "llm_key_targets" ("key_id");--> statement-breakpoint

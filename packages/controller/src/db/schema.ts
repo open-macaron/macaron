@@ -241,6 +241,13 @@ export const users = pgTable("users", {
   role: userRole("role").notNull().default("user"),
   /** Granted by an admin: at invitation, then on the Users page. Never set through better-auth. */
   capabilities: capability("capabilities").array().notNull().default(sql`'{}'::capability[]`),
+  /**
+   * Unused since caps moved to each key (llm_keys): kept while a controller of the previous release
+   * may still read it during a rollout or a rollback, then dropped by a later migration (#259).
+   */
+  monthlyCapMicros: usdMicros("monthly_cap_micros"),
+  /** Unused, as `monthlyCapMicros`. */
+  monthlyTokenCap: bigint("monthly_token_cap", { mode: "number" }).default(DEFAULT_MONTHLY_TOKEN_CAP),
   /** The models the user picked for their runs, each one priced by the gateway; null for none. */
   modelPreferences: jsonb("model_preferences").$type<ModelPreference>(),
   /** When the user closed the web app's onboarding; null until then, so it opens at their first visit. */

@@ -2,7 +2,7 @@
   "type": "diff",
   "version": "10",
   "dialect": "postgres",
-  "id": "1ac58721-2576-4525-af05-e7059ddcadcc",
+  "id": "586790cd-8bbf-4987-8948-2525dcee60bb",
   "prevIds": [
     "c7c8603e-f30c-46fc-b4a3-c11d39f2a3fc"
   ],
@@ -167,42 +167,6 @@
       ],
       "reads": [
         "n|tbl|public.runs",
-        "n|sch|public"
-      ]
-    },
-    {
-      "statementType": "drop_column",
-      "statementTarget": [
-        "column",
-        "public",
-        "users",
-        "monthly_cap_micros"
-      ],
-      "writes": [
-        "s|col|public.users.monthly_cap_micros",
-        "n|col|public.users.monthly_cap_micros",
-        "e|col|public.users.monthly_cap_micros"
-      ],
-      "reads": [
-        "n|tbl|public.users",
-        "n|sch|public"
-      ]
-    },
-    {
-      "statementType": "drop_column",
-      "statementTarget": [
-        "column",
-        "public",
-        "users",
-        "monthly_token_cap"
-      ],
-      "writes": [
-        "s|col|public.users.monthly_token_cap",
-        "n|col|public.users.monthly_token_cap",
-        "e|col|public.users.monthly_token_cap"
-      ],
-      "reads": [
-        "n|tbl|public.users",
         "n|sch|public"
       ]
     },
@@ -759,14 +723,6 @@
         "nameExplicit": false,
         "entityType": "pks"
       }
-    },
-    {
-      "op": "drop",
-      "key": "columns\u0000[\"public\",\"users\",\"monthly_cap_micros\"]"
-    },
-    {
-      "op": "drop",
-      "key": "columns\u0000[\"public\",\"users\",\"monthly_token_cap\"]"
     },
     {
       "op": "alter",
