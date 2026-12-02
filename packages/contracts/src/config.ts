@@ -83,9 +83,13 @@ export const MAX_TIMEOUT_MINUTES = 360;
 /** Every setting a repo ends up with once global → org → repo are merged. */
 export const RepoSettings = z.strictObject({
   harness: Harness,
-  model: z.string().min(1),
-  /** The harness's small background model (Claude Code's "haiku" slot). Names follow the LLM backend. */
-  fastModel: z.string().min(1),
+  /**
+   * Ignored: a run's models are its key's picks, else its endpoint's defaults (docs/USER-KEYS.md
+   * §5). Still accepted so open-macaron/config can drop it after this release; refused later.
+   */
+  model: z.string().min(1).optional(),
+  /** Ignored, as `model`. */
+  fastModel: z.string().min(1).optional(),
   /** The Linux runner label. */
   runsOn: z.string().min(1),
   /** The other platforms runs may ask for (`@macaron-bot reproduce on windows`). */
@@ -132,7 +136,8 @@ export type RepoSettingsPatch = z.infer<typeof RepoSettingsPatch>;
 /** `config/global.yaml` */
 export const GlobalFile = z.strictObject({
   defaults: RepoSettings,
-  routerModel: z.string().min(1),
+  /** Unused since OpenRouter's keys went: accepted until open-macaron/config drops it. */
+  routerModel: z.string().min(1).optional(),
   concurrency: z.strictObject({ global: z.int().min(1).max(100) }),
   platformTeam: z.string().regex(/^@[A-Za-z0-9-]+\/[A-Za-z0-9-]+$/),
 });

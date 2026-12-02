@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { Capability } from "./capability.ts";
-import { PricingDocument, ProviderId } from "./catalog.ts";
+import { EndpointModel, PricingDocument, ProviderId } from "./catalog.ts";
 import { GitHubLogin, RepoSlug } from "./ids.ts";
 import { Mode } from "./mode.ts";
 
@@ -285,7 +285,17 @@ export const SetEndpointEnabled = z.object({ enabled: z.boolean() });
 export type SetEndpointEnabled = z.infer<typeof SetEndpointEnabled>;
 
 /** An endpoint as users pick it for their key. */
-export const EndpointChoice = Endpoint.pick({ id: true, name: true, provider: true, baseUrl: true, pricingNote: true });
+/** A model an endpoint offers, as its users pick it for a key. */
+export const OfferedModel = EndpointModel.pick({ id: true, name: true, label: true, readsImages: true, isDefault: true, isDefaultFast: true }).extend({
+  /** Served at no charge: a run on it is capped by tokens, not dollars. */
+  free: z.boolean(),
+});
+export type OfferedModel = z.infer<typeof OfferedModel>;
+
+export const EndpointChoice = Endpoint.pick({ id: true, name: true, provider: true, baseUrl: true, pricingNote: true }).extend({
+  /** What its users may pick; its defaults among them. */
+  models: z.array(OfferedModel),
+});
 export type EndpointChoice = z.infer<typeof EndpointChoice>;
 
 export const LlmKeyStatus = z.enum(["valid", "rejected"]);
@@ -313,6 +323,13 @@ export const KeyTarget = z
   .transform((target) => target.toLowerCase());
 export type KeyTarget = z.infer<typeof KeyTarget>;
 
+/**
+ * The models a key's runs use, among its endpoint's offered ones; null for the endpoint's default.
+ * Rules are checked on the review model, the key's model when it picks none.
+ */
+export const KeyModelPicks = z.object({ modelId: z.uuid().nullable(), fastModelId: z.uuid().nullable(), reviewModelId: z.uuid().nullable() });
+export type KeyModelPicks = z.infer<typeof KeyModelPicks>;
+
 /** One of a user's saved keys, as its owner sees it: never the key itself, only its last 4 characters. */
 export const LlmKey = z.object({
   id: z.uuid(),
@@ -326,6 +343,8 @@ export const LlmKey = z.object({
   /** The organisations and repositories it pays for instead of the default key, sorted. */
   targets: z.array(z.string()),
   month: KeyMonth,
+  /** The models its runs use, among its endpoint's; null for the endpoint's default. */
+  picks: KeyModelPicks,
   validatedAt: Timestamp,
   createdAt: Timestamp,
   updatedAt: Timestamp,
@@ -362,7 +381,7 @@ export const AddLlmKey = z.object({ name: LlmKeyName, endpointId: z.uuid(), key:
 export type AddLlmKey = z.infer<typeof AddLlmKey>;
 
 /** A new secret for a saved key: its name, targets and caps stay. */
-export const ReplaceLlmKey = z.object({ endpointId: z.uuid(), key: LlmKeyValue });
+export const ReplaceLlmKey = z.object({ key: LlmKeyValue });
 export type ReplaceLlmKey = z.infer<typeof ReplaceLlmKey>;
 
 /** A key's settings; each field left out is unchanged. A default is replaced by making another key the default. */
@@ -371,12 +390,13 @@ export const UpdateLlmKey = z.object({
   isDefault: z.literal(true).optional(),
   monthlyCapUsd: MonthlyCapUsd.optional(),
   monthlyTokenCap: MonthlyTokenCap.optional(),
+  picks: KeyModelPicks.optional(),
 });
 export type UpdateLlmKey = z.infer<typeof UpdateLlmKey>;
 
 export const SavedLlmKey = z.object({
   key: LlmKey,
-  /** Models the configuration uses that the endpoint didn't list: runs needing them would fail. */
+  /** Models the endpoint offers that it didn't list for this key: runs needing them would fail. */
   missingModels: z.array(z.string()),
 });
 export type SavedLlmKey = z.infer<typeof SavedLlmKey>;
@@ -387,33 +407,6 @@ export type SetKeyTarget = z.infer<typeof SetKeyTarget>;
 
 export const KeyTargetQuery = z.object({ target: KeyTarget });
 export type KeyTargetQuery = z.infer<typeof KeyTargetQuery>;
-
-/**
- * The models a user's runs use instead of the projects' defaults, among the ones the gateway prices
- * or serves for free. Each field left out keeps the default it names.
- */
-export const ModelPreference = z.object({
-  /** The model runs use; the configuration's model when left out. */
-  model: z.string().min(1).max(200).optional(),
-  /** The model for quick chores (titles, summaries); the configuration's fast model when left out. */
-  fastModel: z.string().min(1).max(200).optional(),
-  /** The model that checks the knowledge rules (`review`, a full review's rule checks); `model` when left out. */
-  reviewModel: z.string().min(1).max(200).optional(),
-});
-export type ModelPreference = z.infer<typeof ModelPreference>;
-
-/** What the signed-in user may pick, and what they picked. */
-export const MyModels = z.object({
-  /** The models the gateway prices or serves for free (deploy/bifrost/pricing.json). */
-  models: z.array(z.string()),
-  /** The subset of `models` served at no charge: a run on one is capped by tokens, not dollars. */
-  free: z.array(z.string()),
-  preference: ModelPreference,
-});
-export type MyModels = z.infer<typeof MyModels>;
-
-export const SaveModelPreference = z.object({ preference: ModelPreference });
-export type SaveModelPreference = z.infer<typeof SaveModelPreference>;
 
 export const LlmKeyEventKind = z.enum(["created", "replaced", "deleted", "used", "rejected", "unreachable"]);
 

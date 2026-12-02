@@ -1099,6 +1099,35 @@
                             ],
                             "additionalProperties": false
                           },
+                          "picks": {
+                            "type": "object",
+                            "properties": {
+                              "modelId": {
+                                "nullable": true,
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                              },
+                              "fastModelId": {
+                                "nullable": true,
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                              },
+                              "reviewModelId": {
+                                "nullable": true,
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                              }
+                            },
+                            "required": [
+                              "modelId",
+                              "fastModelId",
+                              "reviewModelId"
+                            ],
+                            "additionalProperties": false
+                          },
                           "validatedAt": {
                             "type": "string",
                             "format": "date-time",
@@ -1124,6 +1153,7 @@
                           "status",
                           "targets",
                           "month",
+                          "picks",
                           "validatedAt",
                           "createdAt",
                           "updatedAt"
@@ -1158,6 +1188,51 @@
                           "pricingNote": {
                             "nullable": true,
                             "type": "string"
+                          },
+                          "models": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "id": {
+                                  "type": "string",
+                                  "format": "uuid",
+                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                },
+                                "name": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 200,
+                                  "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/[\\]~-]*$"
+                                },
+                                "label": {
+                                  "nullable": true,
+                                  "type": "string"
+                                },
+                                "readsImages": {
+                                  "type": "boolean"
+                                },
+                                "isDefault": {
+                                  "type": "boolean"
+                                },
+                                "isDefaultFast": {
+                                  "type": "boolean"
+                                },
+                                "free": {
+                                  "type": "boolean"
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "name",
+                                "label",
+                                "readsImages",
+                                "isDefault",
+                                "isDefaultFast",
+                                "free"
+                              ],
+                              "additionalProperties": false
+                            }
                           }
                         },
                         "required": [
@@ -1165,7 +1240,8 @@
                           "name",
                           "provider",
                           "baseUrl",
-                          "pricingNote"
+                          "pricingNote",
+                          "models"
                         ],
                         "additionalProperties": false
                       }
@@ -1365,6 +1441,35 @@
                           ],
                           "additionalProperties": false
                         },
+                        "picks": {
+                          "type": "object",
+                          "properties": {
+                            "modelId": {
+                              "nullable": true,
+                              "type": "string",
+                              "format": "uuid",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                            },
+                            "fastModelId": {
+                              "nullable": true,
+                              "type": "string",
+                              "format": "uuid",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                            },
+                            "reviewModelId": {
+                              "nullable": true,
+                              "type": "string",
+                              "format": "uuid",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                            }
+                          },
+                          "required": [
+                            "modelId",
+                            "fastModelId",
+                            "reviewModelId"
+                          ],
+                          "additionalProperties": false
+                        },
                         "validatedAt": {
                           "type": "string",
                           "format": "date-time",
@@ -1390,6 +1495,7 @@
                         "status",
                         "targets",
                         "month",
+                        "picks",
                         "validatedAt",
                         "createdAt",
                         "updatedAt"
@@ -1485,11 +1591,6 @@
               "schema": {
                 "type": "object",
                 "properties": {
-                  "endpointId": {
-                    "type": "string",
-                    "format": "uuid",
-                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
-                  },
                   "key": {
                     "type": "string",
                     "minLength": 8,
@@ -1498,7 +1599,6 @@
                   }
                 },
                 "required": [
-                  "endpointId",
                   "key"
                 ]
               }
@@ -1622,6 +1722,35 @@
                           ],
                           "additionalProperties": false
                         },
+                        "picks": {
+                          "type": "object",
+                          "properties": {
+                            "modelId": {
+                              "nullable": true,
+                              "type": "string",
+                              "format": "uuid",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                            },
+                            "fastModelId": {
+                              "nullable": true,
+                              "type": "string",
+                              "format": "uuid",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                            },
+                            "reviewModelId": {
+                              "nullable": true,
+                              "type": "string",
+                              "format": "uuid",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                            }
+                          },
+                          "required": [
+                            "modelId",
+                            "fastModelId",
+                            "reviewModelId"
+                          ],
+                          "additionalProperties": false
+                        },
                         "validatedAt": {
                           "type": "string",
                           "format": "date-time",
@@ -1647,6 +1776,7 @@
                         "status",
                         "targets",
                         "month",
+                        "picks",
                         "validatedAt",
                         "createdAt",
                         "updatedAt"
@@ -1714,7 +1844,7 @@
             "cookie": []
           }
         ],
-        "summary": "Check a new secret for a saved key, then seal it in its place; its name, targets and caps stay",
+        "summary": "Check a new secret for a saved key, on its endpoint, then seal it in its place; its name, targets, picks and caps stay",
         "tags": [
           "me"
         ]
@@ -1766,6 +1896,34 @@
                     "minimum": 0,
                     "exclusiveMinimum": true,
                     "maximum": 100000000000
+                  },
+                  "picks": {
+                    "type": "object",
+                    "properties": {
+                      "modelId": {
+                        "nullable": true,
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      },
+                      "fastModelId": {
+                        "nullable": true,
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      },
+                      "reviewModelId": {
+                        "nullable": true,
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      }
+                    },
+                    "required": [
+                      "modelId",
+                      "fastModelId",
+                      "reviewModelId"
+                    ]
                   }
                 }
               }
@@ -1886,6 +2044,35 @@
                       ],
                       "additionalProperties": false
                     },
+                    "picks": {
+                      "type": "object",
+                      "properties": {
+                        "modelId": {
+                          "nullable": true,
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        "fastModelId": {
+                          "nullable": true,
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        "reviewModelId": {
+                          "nullable": true,
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        }
+                      },
+                      "required": [
+                        "modelId",
+                        "fastModelId",
+                        "reviewModelId"
+                      ],
+                      "additionalProperties": false
+                    },
                     "validatedAt": {
                       "type": "string",
                       "format": "date-time",
@@ -1911,6 +2098,7 @@
                     "status",
                     "targets",
                     "month",
+                    "picks",
                     "validatedAt",
                     "createdAt",
                     "updatedAt"
@@ -1924,7 +2112,7 @@
             "description": "No valid session"
           },
           "409": {
-            "description": "Unknown key, or the name is taken",
+            "description": "Unknown key, a name taken, or a model its endpoint doesn't offer",
             "content": {
               "application/json": {
                 "schema": {
@@ -1956,7 +2144,7 @@
             "cookie": []
           }
         ],
-        "summary": "Rename a key, make it the default, or set or clear its monthly caps",
+        "summary": "Rename a key, make it the default, set or clear its monthly caps, or pick its models",
         "tags": [
           "me"
         ]
@@ -2270,208 +2458,6 @@
           }
         ],
         "summary": "The history of the signed-in user's keys, newest first",
-        "tags": [
-          "me"
-        ]
-      }
-    },
-    "/v1/me/models": {
-      "get": {
-        "operationId": "getMyModels",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "models": {
-                      "type": "array",
-                      "items": {
-                        "type": "string"
-                      }
-                    },
-                    "free": {
-                      "type": "array",
-                      "items": {
-                        "type": "string"
-                      }
-                    },
-                    "preference": {
-                      "type": "object",
-                      "properties": {
-                        "model": {
-                          "type": "string",
-                          "minLength": 1,
-                          "maxLength": 200
-                        },
-                        "fastModel": {
-                          "type": "string",
-                          "minLength": 1,
-                          "maxLength": 200
-                        },
-                        "reviewModel": {
-                          "type": "string",
-                          "minLength": 1,
-                          "maxLength": 200
-                        }
-                      },
-                      "additionalProperties": false
-                    }
-                  },
-                  "required": [
-                    "models",
-                    "free",
-                    "preference"
-                  ],
-                  "additionalProperties": false
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "No valid session"
-          }
-        },
-        "security": [
-          {
-            "cookie": []
-          }
-        ],
-        "summary": "The models the gateway prices, and the ones the signed-in user picked",
-        "tags": [
-          "me"
-        ]
-      },
-      "put": {
-        "operationId": "setMyModels",
-        "parameters": [],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "properties": {
-                  "preference": {
-                    "type": "object",
-                    "properties": {
-                      "model": {
-                        "type": "string",
-                        "minLength": 1,
-                        "maxLength": 200
-                      },
-                      "fastModel": {
-                        "type": "string",
-                        "minLength": 1,
-                        "maxLength": 200
-                      },
-                      "reviewModel": {
-                        "type": "string",
-                        "minLength": 1,
-                        "maxLength": 200
-                      }
-                    }
-                  }
-                },
-                "required": [
-                  "preference"
-                ]
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "models": {
-                      "type": "array",
-                      "items": {
-                        "type": "string"
-                      }
-                    },
-                    "free": {
-                      "type": "array",
-                      "items": {
-                        "type": "string"
-                      }
-                    },
-                    "preference": {
-                      "type": "object",
-                      "properties": {
-                        "model": {
-                          "type": "string",
-                          "minLength": 1,
-                          "maxLength": 200
-                        },
-                        "fastModel": {
-                          "type": "string",
-                          "minLength": 1,
-                          "maxLength": 200
-                        },
-                        "reviewModel": {
-                          "type": "string",
-                          "minLength": 1,
-                          "maxLength": 200
-                        }
-                      },
-                      "additionalProperties": false
-                    }
-                  },
-                  "required": [
-                    "models",
-                    "free",
-                    "preference"
-                  ],
-                  "additionalProperties": false
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "No valid session"
-          },
-          "409": {
-            "description": "A pick has no pinned price",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "error": {
-                      "type": "string"
-                    },
-                    "field": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "error",
-                    "field",
-                    "message"
-                  ],
-                  "additionalProperties": false
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "cookie": []
-          }
-        ],
-        "summary": "Store the models the signed-in user's runs use, among the ones the gateway prices",
         "tags": [
           "me"
         ]
