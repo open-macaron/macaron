@@ -20,6 +20,7 @@
   import { getEndpointModels, getEndpoints, setOffered } from "../endpoints.remote.ts";
   import { providerLabel } from "../providers.ts";
   import { perMTok } from "./prices.ts";
+  import DefaultsCard from "./defaults-card.svelte";
   import UploadPricingDialog from "./upload-pricing-dialog.svelte";
 
   const endpointId = $derived(page.params.id ?? "");
@@ -148,6 +149,13 @@
         {/snippet}
       </svelte:boundary>
     </Card.Root>
+
+    <svelte:boundary>
+      <DefaultsCard endpointId={endpoint.id} endpointName={endpoint.name} models={await getEndpointModels(endpointId)} />
+      {#snippet pending()}
+        <TableSkeleton rows={2} />
+      {/snippet}
+    </svelte:boundary>
   {/if}
   {#snippet pending()}
     <TableSkeleton />

@@ -4,20 +4,13 @@
 # Changes need a review from the platform team (CODEOWNERS).
 
 platformTeam: "@open-macaron/maintainers"
-routerModel: anthropic/claude-haiku-5.5
 
 concurrency:
   global: 5
 
 defaults:
   harness: claude
-  # Model names are Bifrost's: each must be priced in
-  # deploy/bifrost/pricing.json, or the controller refuses to start.
-  model: claude-sonnet-5-5
-  # No per-mode models: each user picks the model that checks the knowledge rules ("Review model"
-  # in the web app, their default model otherwise; open-macaron/macaron#205).
-  # Claude Code's small background model. The run's key allows only it and the run's model.
-  fastModel: claude-haiku-5-5
+  # No models here: a run uses its key's picks, else its endpoint's defaults (docs/USER-KEYS.md §5).
   runsOn: ubuntu-24.04
   draftPr: true
   timeoutMinutes: 60

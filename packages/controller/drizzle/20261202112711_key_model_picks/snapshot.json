@@ -1,0 +1,256 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "ae9150a3-b297-475a-8e18-bdaf5f4b5941",
+  "prevIds": [
+    "8616871d-a094-4282-b079-f8fe380f259a"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "llm_keys",
+        "model_id"
+      ],
+      "writes": [
+        "s|col|public.llm_keys.model_id",
+        "n|col|public.llm_keys.model_id",
+        "e|col|public.llm_keys.model_id"
+      ],
+      "reads": [
+        "n|tbl|public.llm_keys",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "llm_keys",
+        "fast_model_id"
+      ],
+      "writes": [
+        "s|col|public.llm_keys.fast_model_id",
+        "n|col|public.llm_keys.fast_model_id",
+        "e|col|public.llm_keys.fast_model_id"
+      ],
+      "reads": [
+        "n|tbl|public.llm_keys",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "llm_keys",
+        "review_model_id"
+      ],
+      "writes": [
+        "s|col|public.llm_keys.review_model_id",
+        "n|col|public.llm_keys.review_model_id",
+        "e|col|public.llm_keys.review_model_id"
+      ],
+      "reads": [
+        "n|tbl|public.llm_keys",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "llm_keys"
+      ],
+      "writes": [
+        "s|fk|public.llm_keys.llm_keys_model_fkey",
+        "n|fk|public.llm_keys.llm_keys_model_fkey",
+        "e|fk|public.llm_keys.llm_keys_model_fkey",
+        "n|con|public.llm_keys.llm_keys_model_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.llm_keys",
+        "n|sch|public",
+        "n|tbl|public.llm_endpoint_models",
+        "n|sch|public",
+        "n|col|public.llm_keys.endpoint_id",
+        "n|col|public.llm_keys.model_id",
+        "n|col|public.llm_endpoint_models.endpoint_id",
+        "n|col|public.llm_endpoint_models.id",
+        "e|uniqueness|public.llm_endpoint_models.endpoint_id.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "llm_keys"
+      ],
+      "writes": [
+        "s|fk|public.llm_keys.llm_keys_fast_model_fkey",
+        "n|fk|public.llm_keys.llm_keys_fast_model_fkey",
+        "e|fk|public.llm_keys.llm_keys_fast_model_fkey",
+        "n|con|public.llm_keys.llm_keys_fast_model_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.llm_keys",
+        "n|sch|public",
+        "n|tbl|public.llm_endpoint_models",
+        "n|sch|public",
+        "n|col|public.llm_keys.endpoint_id",
+        "n|col|public.llm_keys.fast_model_id",
+        "n|col|public.llm_endpoint_models.endpoint_id",
+        "n|col|public.llm_endpoint_models.id",
+        "e|uniqueness|public.llm_endpoint_models.endpoint_id.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "llm_keys"
+      ],
+      "writes": [
+        "s|fk|public.llm_keys.llm_keys_review_model_fkey",
+        "n|fk|public.llm_keys.llm_keys_review_model_fkey",
+        "e|fk|public.llm_keys.llm_keys_review_model_fkey",
+        "n|con|public.llm_keys.llm_keys_review_model_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.llm_keys",
+        "n|sch|public",
+        "n|tbl|public.llm_endpoint_models",
+        "n|sch|public",
+        "n|col|public.llm_keys.endpoint_id",
+        "n|col|public.llm_keys.review_model_id",
+        "n|col|public.llm_endpoint_models.endpoint_id",
+        "n|col|public.llm_endpoint_models.id",
+        "e|uniqueness|public.llm_endpoint_models.endpoint_id.id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "llm_keys",
+        "name": "model_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "llm_keys",
+        "name": "fast_model_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "llm_keys",
+        "name": "review_model_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "llm_keys",
+        "name": "llm_keys_model_fkey",
+        "nameExplicit": true,
+        "columns": [
+          "endpoint_id",
+          "model_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "llm_endpoint_models",
+        "columnsTo": [
+          "endpoint_id",
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "RESTRICT",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "llm_keys",
+        "name": "llm_keys_fast_model_fkey",
+        "nameExplicit": true,
+        "columns": [
+          "endpoint_id",
+          "fast_model_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "llm_endpoint_models",
+        "columnsTo": [
+          "endpoint_id",
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "RESTRICT",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "llm_keys",
+        "name": "llm_keys_review_model_fkey",
+        "nameExplicit": true,
+        "columns": [
+          "endpoint_id",
+          "review_model_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "llm_endpoint_models",
+        "columnsTo": [
+          "endpoint_id",
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "RESTRICT",
+        "entityType": "fks"
+      }
+    }
+  ]
+}

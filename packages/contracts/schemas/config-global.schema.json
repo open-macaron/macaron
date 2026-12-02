@@ -308,8 +308,6 @@
       },
       "required": [
         "harness",
-        "model",
-        "fastModel",
         "runsOn",
         "draftPr",
         "timeoutMinutes",
@@ -347,7 +345,6 @@
   },
   "required": [
     "defaults",
-    "routerModel",
     "concurrency",
     "platformTeam"
   ],

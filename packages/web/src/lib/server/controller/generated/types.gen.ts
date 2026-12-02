@@ -132,6 +132,11 @@ export type GetMyLlmKeysResponses = {
                 tokensUsed: number;
                 tokensReserved: number;
             };
+            picks: {
+                modelId: string | null;
+                fastModelId: string | null;
+                reviewModelId: string | null;
+            };
             validatedAt: string;
             createdAt: string;
             updatedAt: string;
@@ -142,6 +147,15 @@ export type GetMyLlmKeysResponses = {
             provider: 'generic' | 'openrouter';
             baseUrl: string;
             pricingNote: string | null;
+            models: Array<{
+                id: string;
+                name: string;
+                label: string | null;
+                readsImages: boolean;
+                isDefault: boolean;
+                isDefaultFast: boolean;
+                free: boolean;
+            }>;
         }>;
         storage: boolean;
         maxKeys: number;
@@ -215,6 +229,11 @@ export type AddMyLlmKeyResponses = {
                 tokensUsed: number;
                 tokensReserved: number;
             };
+            picks: {
+                modelId: string | null;
+                fastModelId: string | null;
+                reviewModelId: string | null;
+            };
             validatedAt: string;
             createdAt: string;
             updatedAt: string;
@@ -270,6 +289,11 @@ export type UpdateMyLlmKeyData = {
         isDefault?: true;
         monthlyCapUsd?: number | null;
         monthlyTokenCap?: number | null;
+        picks?: {
+            modelId: string | null;
+            fastModelId: string | null;
+            reviewModelId: string | null;
+        };
     };
     path: {
         id: string;
@@ -284,7 +308,7 @@ export type UpdateMyLlmKeyErrors = {
      */
     401: unknown;
     /**
-     * Unknown key, or the name is taken
+     * Unknown key, a name taken, or a model its endpoint doesn't offer
      */
     409: {
         error: string;
@@ -318,6 +342,11 @@ export type UpdateMyLlmKeyResponses = {
             tokensUsed: number;
             tokensReserved: number;
         };
+        picks: {
+            modelId: string | null;
+            fastModelId: string | null;
+            reviewModelId: string | null;
+        };
         validatedAt: string;
         createdAt: string;
         updatedAt: string;
@@ -328,7 +357,6 @@ export type UpdateMyLlmKeyResponse = UpdateMyLlmKeyResponses[keyof UpdateMyLlmKe
 
 export type ReplaceMyLlmKeyData = {
     body: {
-        endpointId: string;
         key: string;
     };
     path: {
@@ -390,6 +418,11 @@ export type ReplaceMyLlmKeyResponses = {
                 monthlyTokenCap: number | null;
                 tokensUsed: number;
                 tokensReserved: number;
+            };
+            picks: {
+                modelId: string | null;
+                fastModelId: string | null;
+                reviewModelId: string | null;
             };
             validatedAt: string;
             createdAt: string;
@@ -500,78 +533,6 @@ export type GetMyLlmKeyEventsResponses = {
 };
 
 export type GetMyLlmKeyEventsResponse = GetMyLlmKeyEventsResponses[keyof GetMyLlmKeyEventsResponses];
-
-export type GetMyModelsData = {
-    body?: never;
-    path?: never;
-    query?: never;
-    url: '/v1/me/models';
-};
-
-export type GetMyModelsErrors = {
-    /**
-     * No valid session
-     */
-    401: unknown;
-};
-
-export type GetMyModelsResponses = {
-    200: {
-        models: Array<string>;
-        free: Array<string>;
-        preference: {
-            model?: string;
-            fastModel?: string;
-            reviewModel?: string;
-        };
-    };
-};
-
-export type GetMyModelsResponse = GetMyModelsResponses[keyof GetMyModelsResponses];
-
-export type SetMyModelsData = {
-    body: {
-        preference: {
-            model?: string;
-            fastModel?: string;
-            reviewModel?: string;
-        };
-    };
-    path?: never;
-    query?: never;
-    url: '/v1/me/models';
-};
-
-export type SetMyModelsErrors = {
-    /**
-     * No valid session
-     */
-    401: unknown;
-    /**
-     * A pick has no pinned price
-     */
-    409: {
-        error: string;
-        field: string;
-        message: string;
-    };
-};
-
-export type SetMyModelsError = SetMyModelsErrors[keyof SetMyModelsErrors];
-
-export type SetMyModelsResponses = {
-    200: {
-        models: Array<string>;
-        free: Array<string>;
-        preference: {
-            model?: string;
-            fastModel?: string;
-            reviewModel?: string;
-        };
-    };
-};
-
-export type SetMyModelsResponse = SetMyModelsResponses[keyof SetMyModelsResponses];
 
 export type ListRunsData = {
     body?: never;

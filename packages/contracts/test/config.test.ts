@@ -88,6 +88,12 @@ describe("resolveRepoConfig", () => {
     expect(() => OrgFile.parse({ ...org, users: ["axel7083"] })).toThrow(/users/);
   });
 
+  it("takes no models: runs use their key's picks, else their endpoint's; old ones are still accepted until open-macaron/config drops them", () => {
+    const { model: _model, fastModel: _fastModel, ...defaults } = global.defaults;
+    expect(GlobalFile.safeParse({ ...global, defaults, routerModel: undefined }).success).toBe(true);
+    expect(global.defaults.model).toBe("anthropic/claude-sonnet-5.5");
+  });
+
   it("has no org budget: every run is billed to its payer's key, under their own cap", () => {
     expect(OrgFile.safeParse({ ...org, budget: { monthUsd: 10 } }).success).toBe(false);
     expect(OrgFile.safeParse({ ...org, fallback: { budget: { monthUsd: 10 } } }).success).toBe(false);

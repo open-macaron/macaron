@@ -18,7 +18,7 @@ import {
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
-import { Capability, DEFAULT_MONTHLY_TOKEN_CAP, type ModelPreference, type PricePatch, type RunContext } from "@open-macaron/contracts";
+import { Capability, DEFAULT_MONTHLY_TOKEN_CAP, type PricePatch, type RunContext } from "@open-macaron/contracts";
 import type { Route } from "../routing/routes.ts";
 
 /** Money is stored as integer micro-dollars: no floating point anywhere near a bill. */
@@ -252,7 +252,11 @@ export const users = pgTable("users", {
   /** Unused, as `monthlyCapMicros`. */
   monthlyTokenCap: bigint("monthly_token_cap", { mode: "number" }).default(DEFAULT_MONTHLY_TOKEN_CAP),
   /** The models the user picked for their runs, each one priced by the gateway; null for none. */
-  modelPreferences: jsonb("model_preferences").$type<ModelPreference>(),
+  /**
+   * Unused since picks moved to each key (llm_keys.model_id…): copied there by the migration, kept
+   * while a previous release may still read it, dropped by a later one.
+   */
+  modelPreferences: jsonb("model_preferences").$type<{ readonly model?: string; readonly fastModel?: string; readonly reviewModel?: string }>(),
   /** When the user closed the web app's onboarding; null until then, so it opens at their first visit. */
   onboardedAt: timestamp("onboarded_at", { withTimezone: true }),
   createdAt: createdAt(),
@@ -518,6 +522,11 @@ export const llmKeys = pgTable(
     status: llmKeyStatus("status").notNull().default("valid"),
     /** When the endpoint last accepted it. */
     validatedAt: timestamp("validated_at", { withTimezone: true }).notNull(),
+    /** The models its runs use, among its endpoint's (composite keys); null for the endpoint's default. */
+    modelId: uuid("model_id"),
+    fastModelId: uuid("fast_model_id"),
+    /** What checks the knowledge rules; null for the key's model. */
+    reviewModelId: uuid("review_model_id"),
     /** What the runs billed to it may cost each calendar month (UTC); null for no cap. */
     monthlyCapMicros: usdMicros("monthly_cap_micros"),
     /** The tokens its runs on free models may use each month; null for no cap. */
@@ -525,9 +534,13 @@ export const llmKeys = pgTable(
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
-  (table) => [
+  (table): PgTableExtraConfigValue[] => [
     uniqueIndex("llm_keys_user_name").on(table.userId, table.name),
     uniqueIndex("llm_keys_user_default").on(table.userId).where(sql`${table.isDefault}`),
+    // A key picks among its own endpoint's models only.
+    foreignKey({ name: "llm_keys_model_fkey", columns: [table.endpointId, table.modelId], foreignColumns: [llmEndpointModels.endpointId, llmEndpointModels.id] }).onDelete("restrict"),
+    foreignKey({ name: "llm_keys_fast_model_fkey", columns: [table.endpointId, table.fastModelId], foreignColumns: [llmEndpointModels.endpointId, llmEndpointModels.id] }).onDelete("restrict"),
+    foreignKey({ name: "llm_keys_review_model_fkey", columns: [table.endpointId, table.reviewModelId], foreignColumns: [llmEndpointModels.endpointId, llmEndpointModels.id] }).onDelete("restrict"),
   ],
 );
 

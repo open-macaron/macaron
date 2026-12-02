@@ -6,20 +6,17 @@
   import * as Dialog from "#lib/components/ui/dialog/index.js";
   import * as Field from "#lib/components/ui/field/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
-  import * as NativeSelect from "#lib/components/ui/native-select/index.js";
   import { Spinner } from "#lib/components/ui/spinner/index.js";
-  import { type EndpointChoice, type LlmKey, ReplaceKeyInput } from "#lib/keys/forms.js";
+  import { type LlmKey, ReplaceKeyInput } from "#lib/keys/forms.js";
   import { replaceKey } from "./key.remote.ts";
   import SignInAgain from "./sign-in-again.svelte";
 
-  /** A new secret for `llmKey`, which keeps its name, what it pays for and its caps; `onSaved` runs after it is stored. */
-  let { llmKey, endpoints, freshUntil, onSaved }: { llmKey: LlmKey; endpoints: readonly EndpointChoice[]; freshUntil: string; onSaved: () => void } = $props();
+  /** A new secret for `llmKey` on its endpoint: it keeps its name, what it pays for, its models and caps. `onSaved` runs after it is stored. */
+  let { llmKey, freshUntil, onSaved }: { llmKey: LlmKey; freshUntil: string; onSaved: () => void } = $props();
 
   let open = $state(false);
   // Decided when the dialog opens, and again if the controller says so: the sign-in may age meanwhile.
   let stale = $state(false);
-  let endpointId = $derived(llmKey.endpoint.enabled ? llmKey.endpoint.id : endpoints[0]?.id);
-  const chosen = $derived(endpoints.find((endpoint) => endpoint.id === endpointId));
   // One form instance per key: each dialog keeps its own fields and issues.
   const replace = $derived(replaceKey.for(llmKey.id));
 
@@ -37,7 +34,7 @@
   <Dialog.Content class="sm:max-w-xl">
     <Dialog.Header>
       <Dialog.Title>Replace your key "{llmKey.name}"</Dialog.Title>
-      <Dialog.Description>The new key takes its place: what it pays for and its monthly caps stay.</Dialog.Description>
+      <Dialog.Description>A new key for {llmKey.endpoint.name} takes its place: what it pays for, its models and its monthly caps stay. A key for another endpoint is another key.</Dialog.Description>
     </Dialog.Header>
     {#if stale}
       <SignInAgain action="save a key" />
@@ -63,18 +60,6 @@
       >
         <input {...replace.fields.keyId.as("hidden", llmKey.id)} />
         <Field.Group>
-          <Field.Field>
-            <Field.Label for="key-endpoint-{llmKey.id}">Endpoint</Field.Label>
-            <NativeSelect.Root id="key-endpoint-{llmKey.id}" class="w-full" {...replace.fields.endpointId.as("select")} bind:value={endpointId}>
-              {#each endpoints as endpoint (endpoint.id)}
-                <NativeSelect.Option value={endpoint.id}>{endpoint.name} ({endpoint.baseUrl})</NativeSelect.Option>
-              {/each}
-            </NativeSelect.Root>
-            {#if chosen?.pricingNote}
-              <Field.Description>{chosen.pricingNote}</Field.Description>
-            {/if}
-            <Field.Error errors={replace.fields.endpointId.issues()} />
-          </Field.Field>
           <Field.Field>
             <Field.Label for="key-value-{llmKey.id}">API key</Field.Label>
             <Input id="key-value-{llmKey.id}" autocomplete="off" spellcheck={false} placeholder="Paste the key" {...replace.fields._key.as("password")} />

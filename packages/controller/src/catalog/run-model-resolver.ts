@@ -1,9 +1,11 @@
 import { Injectable } from "@nestjs/common";
 import { InjectDrizzle } from "@nestjs/drizzle";
-import type { ModelPrice } from "@open-macaron/contracts";
+import { type Mode, type ModelPrice, ruleReviewModes } from "@open-macaron/contracts";
 import { and, eq, inArray } from "drizzle-orm";
+import { keyDeletedMeanwhile } from "../accounts/monthly-cap.service.ts";
 import type { Db } from "../db/db.module.ts";
-import { llmEndpointModels, llmEndpoints, llmModelPrices, runModels } from "../db/schema.ts";
+import { llmEndpointModels, llmEndpoints, llmKeys, llmModelPrices, runModels } from "../db/schema.ts";
+import type { ChosenKey } from "../keys/llm-keys.service.ts";
 import { toModelPrice } from "./model-catalog.service.ts";
 
 /** One model a run may use: its catalog row and the price it is minted with. */
@@ -39,41 +41,77 @@ export function keyRunModels(models: RunModels): readonly RunModel[] {
   return [...new Map([models.model, models.fast, ...(models.review === undefined ? [] : [models.review])].map((model) => [model.id, model])).values()];
 }
 
+/** The models a run uses, by name, as the run record and its context name them. */
+export interface ModelNames {
+  readonly model: string;
+  readonly fastModel: string;
+  /** What checks the knowledge rules: a review's `model`, and a full review's rule sessions. */
+  readonly reviewModel: string;
+}
+
+/** A run's models by name, for its record and context. */
+export function modelNames(models: RunModels): ModelNames {
+  return { model: models.model.name, fastModel: models.fast.name, reviewModel: models.review?.name ?? models.model.name };
+}
+
+const ROLE_NAMES: Readonly<Record<RunModelRole, string>> = { model: "model", fast: "fast model", review: "review model" };
+
 /**
- * Turns the models a run asks for into the catalog rows of the endpoint that pays for it, with
- * their current prices; and tells settlement what a run was minted with.
+ * A run's models and their current prices: its key's picks, else its endpoint's defaults, each
+ * offered at a price; and, for settlement, what a run was minted with.
  */
 @Injectable()
 export class RunModelResolver {
   constructor(@InjectDrizzle() private readonly db: Db) {}
 
   /**
-   * The endpoint's offered, priced models named `names`, or why the run can't use them, in words
-   * for the thread (`settings` is the key page's address).
+   * The models a run on `key` uses, or why it can't, in words for the thread (`settings` is the
+   * key page's address). Rules are checked on the review model: a review runs on it, a full
+   * review's rule sessions too when it isn't the run's model. Only the models a run uses are checked.
    */
-  async forNames(endpointId: string, names: { readonly model: string; readonly fast: string; readonly review?: string | undefined }, settings: string): Promise<{ readonly models: RunModels } | { readonly refusal: string }> {
-    const wanted = [...new Set([names.model, names.fast, ...(names.review === undefined ? [] : [names.review])])];
+  async forKey(key: ChosenKey, mode: Mode, settings: string): Promise<{ readonly models: RunModels } | { readonly refusal: string }> {
+    const [row] = await this.db
+      .select({ picks: { model: llmKeys.modelId, fast: llmKeys.fastModelId, review: llmKeys.reviewModelId }, endpoint: llmEndpoints })
+      .from(llmKeys)
+      .innerJoin(llmEndpoints, eq(llmEndpoints.id, llmKeys.endpointId))
+      .where(eq(llmKeys.id, key.id));
+    if (row === undefined) return { refusal: keyDeletedMeanwhile(settings) };
+    const { picks, endpoint } = row;
+    const checksRules = ruleReviewModes.has(mode);
+    const wanted: { readonly role: RunModelRole; readonly id: string | null; readonly picked: boolean }[] = [
+      { role: "model", id: picks.model ?? endpoint.defaultModelId, picked: picks.model !== null },
+      { role: "fast", id: picks.fast ?? endpoint.defaultFastModelId, picked: picks.fast !== null },
+    ];
+    if (checksRules) wanted.push({ role: "review", id: picks.review ?? picks.model ?? endpoint.defaultModelId, picked: picks.review !== null || picks.model !== null });
+    const named = `your key "${key.name}"`;
+    const missing = wanted.find((entry) => entry.id === null);
+    if (missing !== undefined) return { refusal: `${endpoint.name} has no default ${ROLE_NAMES[missing.role]}, and ${named} picks none: pick its models on macaron (${settings})` };
+    const ids = [...new Set(wanted.map((entry) => entry.id ?? ""))];
     const rows = await this.db
-      .select({ model: llmEndpointModels, price: llmModelPrices, endpointName: llmEndpoints.name })
+      .select({ model: llmEndpointModels, price: llmModelPrices })
       .from(llmEndpointModels)
-      .innerJoin(llmEndpoints, eq(llmEndpoints.id, llmEndpointModels.endpointId))
       .leftJoin(llmModelPrices, eq(llmModelPrices.id, llmEndpointModels.priceId))
-      .where(and(eq(llmEndpointModels.endpointId, endpointId), inArray(llmEndpointModels.name, wanted)));
-    const found = new Map<string, RunModel>();
-    for (const { model, price } of rows) {
-      if (model.offered && price !== null) found.set(model.name, { id: model.id, name: model.name, upstreamId: model.upstreamId, priceId: price.id, price: toModelPrice(price) });
+      .where(and(eq(llmEndpointModels.endpointId, endpoint.id), inArray(llmEndpointModels.id, ids)));
+    const resolved = new Map<RunModelRole, RunModel>();
+    for (const entry of wanted) {
+      const found = rows.find((candidate) => candidate.model.id === entry.id);
+      if (found === undefined || !found.model.offered || found.price === null) {
+        const name = found?.model.name ?? "a model it no longer has";
+        return {
+          refusal: entry.picked
+            ? `the ${ROLE_NAMES[entry.role]} ${named} picks (${name}) isn't offered at a price any more: pick another on macaron (${settings})`
+            : `${endpoint.name}'s default ${ROLE_NAMES[entry.role]} (${name}) isn't offered at a price: pick models for ${named} on macaron, or ask an administrator (${settings})`,
+        };
+      }
+      resolved.set(entry.role, { id: found.model.id, name: found.model.name, upstreamId: found.model.upstreamId, priceId: found.price.id, price: toModelPrice(found.price) });
     }
-    const missing = wanted.filter((name) => !found.has(name));
-    if (missing.length > 0) {
-      const [endpoint] = await this.db.select({ name: llmEndpoints.name }).from(llmEndpoints).where(eq(llmEndpoints.id, endpointId));
-      return { refusal: `${endpoint?.name ?? "this key's endpoint"} doesn't offer ${missing.join(" and ")} at a price macaron knows: pick other models, or use another key (${settings})` };
-    }
-    const pick = (name: string): RunModel => {
-      const model = found.get(name);
-      if (model === undefined) throw new Error(`${name} vanished`);
-      return model;
-    };
-    return { models: { model: pick(names.model), fast: pick(names.fast), review: names.review === undefined ? undefined : pick(names.review) } };
+    const model = resolved.get("model");
+    const fast = resolved.get("fast");
+    if (model === undefined || fast === undefined) throw new Error("a run's model or fast model wasn't resolved");
+    const review = resolved.get("review");
+    // A review runs on the review model; a full review's rule sessions use it when it isn't the run's.
+    if (mode === "review" && review !== undefined) return { models: { model: review, fast } };
+    return { models: { model, fast, review: mode === "full_review" && review !== undefined && review.id !== model.id ? review : undefined } };
   }
 
   /** Whether every model a run was minted with is free; undefined for a run minted before run_models. */

@@ -24,7 +24,6 @@ import { PROVIDER_HTTP, PROVIDER_LIST, providerHttp, ProviderRegistry } from "./
 import { RunModelResolver } from "./catalog/run-model-resolver.ts";
 import { KeyRing } from "./keys/key-ring.ts";
 import { GATEWAYS, KEY_CHECK, KEY_RING, LlmKeysService, OFFERED_MODELS } from "./keys/llm-keys.service.ts";
-import { ModelPreferencesService, OFFERED_NAMES } from "./keys/model-preferences.service.ts";
 import { AdminController } from "./http/admin.controller.ts";
 import { BootstrapController } from "./http/bootstrap.controller.ts";
 import { MeController } from "./http/me.controller.ts";
@@ -126,7 +125,6 @@ export class CatalogModule {}
     ActivityService,
     EndpointsService,
     LlmKeysService,
-    ModelPreferencesService,
     MonthlyCapService,
     { provide: RESOLVE, useValue: resolveAll },
     { provide: KEY_CHECK, inject: [ProviderRegistry], useFactory: (registry: ProviderRegistry) => registry.checkKey.bind(registry) },
@@ -134,13 +132,11 @@ export class CatalogModule {}
     {
       provide: OFFERED_MODELS,
       inject: [ModelCatalogService],
-      useFactory: (catalog: ModelCatalogService) => async (endpointId: string) =>
-        (await catalog.listModels(endpointId)).filter((model) => model.offered && model.price !== null).map((model) => model.name),
+      useFactory: (catalog: ModelCatalogService) => (endpointId: string) => catalog.offered(endpointId),
     },
-    { provide: OFFERED_NAMES, inject: [ModelCatalogService], useFactory: (catalog: ModelCatalogService) => () => catalog.offeredNames() },
     { provide: KEY_RING, inject: [APP_ENV], useFactory: (env: AppEnv) => (env.LLM_KEK_DIR === undefined ? undefined : KeyRing.fromDirectory(env.LLM_KEK_DIR)) },
   ],
-  exports: [InvitationsService, SessionsService, UsersService, UsageService, ActivityService, EndpointsService, LlmKeysService, ModelPreferencesService, MonthlyCapService, CatalogModule],
+  exports: [InvitationsService, SessionsService, UsersService, UsageService, ActivityService, EndpointsService, LlmKeysService, MonthlyCapService, CatalogModule],
 })
 export class AccountsModule {}
 

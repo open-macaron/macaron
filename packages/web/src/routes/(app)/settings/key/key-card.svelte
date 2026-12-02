@@ -11,6 +11,7 @@
   import type { LlmKey, MyLlmKeys } from "#lib/keys/forms.js";
   import DeleteKey from "./delete-key.svelte";
   import { makeDefault } from "./key.remote.ts";
+  import KeyModels from "./key-models.svelte";
   import MonthlyCap from "./monthly-cap.svelte";
   import MonthlyTokenCap from "./monthly-token-cap.svelte";
   import ReplaceKeyDialog from "./replace-key-dialog.svelte";
@@ -45,7 +46,7 @@
         <Button variant="outline" size="sm" disabled={promoting} onclick={promote}><StarIcon />Make default</Button>
       {/if}
       {#if mine.storage && mine.endpoints.length > 0}
-        <ReplaceKeyDialog {llmKey} endpoints={mine.endpoints} freshUntil={mine.freshUntil} onSaved={onChanged} />
+        <ReplaceKeyDialog {llmKey} freshUntil={mine.freshUntil} onSaved={onChanged} />
       {/if}
       <DeleteKey {llmKey} defaultName={defaultKey?.name} others={mine.keys.length - 1} freshUntil={mine.freshUntil} onDeleted={onChanged} />
     </Card.Action>
@@ -97,6 +98,8 @@
     {#if llmKey.endpoint.pricingNote !== null}
       <p class="text-sm text-muted-foreground">{llmKey.endpoint.pricingNote}</p>
     {/if}
+    <Separator />
+    <KeyModels {llmKey} endpoint={mine.endpoints.find((endpoint) => endpoint.id === llmKey.endpoint.id)} />
     <Separator />
     <div class="grid gap-8 lg:grid-cols-2">
       <MonthlyCap {llmKey} />
