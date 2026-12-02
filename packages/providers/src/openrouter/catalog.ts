@@ -53,6 +53,13 @@ const TIER_FIELDS: ReadonlyMap<number, Readonly<Record<string, string>>> = new M
 const TOLERATED = new Set(["web_search"]);
 
 /**
+ * Charges the gateway bills as input or output tokens: harmless when they cost no more than the
+ * price per token it applies to them (reasoning tokens are output; images and audio come in with
+ * the prompt, and runs send no audio).
+ */
+const BILLED_AS: Readonly<Record<string, "prompt" | "completion">> = { internal_reasoning: "completion", image: "prompt", audio: "prompt", input_audio_cache: "prompt" };
+
+/**
  * A slash-free name for an OpenRouter id: the gateway reads `vendor/` as one of its own providers.
  * Unambiguous, since OpenRouter's vendors have no `:`.
  */
@@ -109,7 +116,7 @@ function readPrice({ pricing }: FeedModel): PricePatch | string {
     const amount = perToken(value);
     if (amount === undefined) return field === "prompt" || field === "completion" ? "its price varies by request" : `its ${field} price isn't a number`;
     if (bifrost !== undefined) patch[bifrost] = amount;
-    else if (amount > 0 && !TOLERATED.has(field)) return `it charges for ${field.replaceAll("_", " ")}, which the gateway can't bill`;
+    else if (amount > 0 && !TOLERATED.has(field) && !billedAtMost(field, amount, pricing)) return `it charges for ${field.replaceAll("_", " ")}, which the gateway can't bill`;
   }
   const input = patch["input_cost_per_token"];
   const output = patch["output_cost_per_token"];
@@ -124,6 +131,13 @@ function readPrice({ pricing }: FeedModel): PricePatch | string {
     Object.assign(patch, tier);
   }
   return patch;
+}
+
+/** Whether a charge is one the gateway bills as input or output tokens, at no more than their price. */
+function billedAtMost(field: string, amount: number, pricing: Readonly<Record<string, unknown>>): boolean {
+  const as = BILLED_AS[field];
+  const rate = as === undefined ? undefined : perToken(pricing[as]);
+  return rate !== undefined && amount <= rate;
 }
 
 /** A long-context price tier as Bifrost fields; refused when it starts at a size, or depends on something, Bifrost doesn't bill by. */
