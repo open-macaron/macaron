@@ -101,6 +101,8 @@ describe("openrouter's catalog", () => {
   it("leaves unpriced, with the reason, what the gateway can't bill per token", () => {
     expect(priceOf({ prompt: "-1", completion: "-1" })).toEqual({ unpriced: "its price varies by request" });
     expect(priceOf({ ...BASE, image: "0.001" })).toEqual({ unpriced: "it charges for image, which the gateway can't bill" });
+    expect(priceOf({ ...BASE, internal_reasoning: "0.00002" })).toEqual({ unpriced: "it charges for internal reasoning, which the gateway can't bill" });
+    expect(priceOf({ ...BASE, image_output: "0.00003" })).toEqual({ unpriced: "it charges for image output, which the gateway can't bill" });
     expect(priceOf({ ...BASE, request: "0.005" })).toEqual({ unpriced: "it charges for request, which the gateway can't bill" });
     expect(priceOf({ prompt: "0", completion: "0" })).toEqual({ unpriced: "it's free on OpenRouter: macaron runs no free model from a feed" });
     expect(priceOf({ prompt: "0.000002" })).toEqual({ unpriced: "it has no price per token" });
@@ -109,6 +111,13 @@ describe("openrouter's catalog", () => {
     // Bifrost has no cache price above 100K tokens: a higher one there would be billed at the base price.
     expect(priceOf({ ...BASE, input_cache_read: "0.0000002", overrides: [{ min_prompt_tokens: 100000, prompt: "0.000004", input_cache_read: "0.0000004" }] })).toEqual({
       unpriced: "its input cache read price changes above 100000 prompt tokens, which the gateway can't bill",
+    });
+  });
+
+  it("keeps a model whose reasoning, image and audio tokens cost no more than the tokens the gateway bills them as", () => {
+    expect(priceOf({ ...BASE, internal_reasoning: "0.00001", image: "0.000002", audio: "0.000001", input_audio_cache: "0.0000002" })).toEqual({
+      free: false,
+      patch: { input_cost_per_token: 2e-6, output_cost_per_token: 1e-5 },
     });
   });
 
