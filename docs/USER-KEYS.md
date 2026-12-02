@@ -23,7 +23,7 @@ Against `deploy/bifrost/dev.sh up` (Bifrost v2.3.0, the pinned image, configured
 ```mermaid
 flowchart LR
   Admin -->|approves| EP[(llm_endpoints)]
-  EP -->|ensure, before each mint| BP["Bifrost provider macaron-ep-&lt;id&gt;<br/>base_url, allowed requests,<br/>price overrides from pricing.json"]
+  EP -->|ensure, before each mint| BP["Bifrost provider macaron-ep-&lt;id&gt;<br/>base_url, allowed requests,<br/>price overrides from its catalog"]
   User -->|saves, checked with the endpoint| K[(llm_keys<br/>sealed under the KEK)]
   User -->|sets keys for orgs and repos| T[(llm_key_targets)]
   Launch["RunLauncher.launch"] -->|payer, repository| Pick["LlmKeysService.keyFor<br/>repo, else org, else default"]
@@ -39,7 +39,7 @@ flowchart LR
 ```
 
 - **One Bifrost provider per approved endpoint** (`macaron-ep-<endpoint id>`, base type anthropic, the four request types Claude Code sends, 16 requests in flight). The controller ensures it before every mint (`BifrostKeys`), since a Bifrost restart drops providers created at runtime.
-- **Prices are provider-scoped overrides,** one per configured model, created or brought back to the pinned price. With no provider configured Bifrost lists no catalog price at all, so the controller reads `deploy/bifrost/pricing.json` itself (`LLM_PRICING_FILE`, mounted from Bifrost's ConfigMap), every field Bifrost's price patch accepts.
+- **Prices are provider-scoped overrides,** one per model a run uses, created or brought back to the price in the endpoint's catalog (§7): every field Bifrost's price patch accepts, zeros for a free model. With no provider configured Bifrost lists no catalog price at all, so its own price list is never what bills a run.
 - **The user's key is in Bifrost for one run only:** added to the endpoint's provider under the run key's name (`macaron-run-<run id>`) when the run is minted, and the run's virtual key may use that key alone (`key_ids`). It is removed as soon as the run stops spending (completion or abort); settlement still reads the spend from the virtual key, then deletes it. Housekeeping sweeps any user key no unsettled run names.
 - **A Bifrost restart breaks in-flight runs** (their keys and bindings are gone). `deploy.sh` refuses to restart Bifrost while a run is unsettled; an eviction mid-run fails that run, and its user retries.
 - **Prices are list prices.** An endpoint may bill differently (the company gateway does): the web app says "estimated", and each endpoint carries a pricing note.
@@ -63,12 +63,12 @@ flowchart LR
 
 ## 5. Choosing the models (#131)
 
-- The key page's **Models** card offers the models the gateway prices or serves for free (`deploy/bifrost/pricing.json`), plus a blank choice meaning the configuration's: a run's USD budget or token cap can't bound any other (DESIGN.md, "Bifrost only charges priced models, so a free one is capped by tokens"). Free models are labelled `(free, capped by tokens)`.
+- The key page's **Models** card offers the models enabled endpoints offer at a price or for free (§7), plus a blank choice meaning the configuration's: a run's USD budget or token cap can't bound any other (DESIGN.md, "Bifrost only charges priced models, so a free one is capped by tokens"). Free models are labelled `(free, capped by tokens)`.
 - Only models that read images belong in that list: `reproduce`, `verify` and `implement` runs look at their screenshots, and a text-only model fails the run at its first image (`rits/zai-org/glm-5-3` was dropped for that). Check a candidate with a small image before adding it.
 - A user picks a model and a fast model. The preference is `users.model_preferences` (JSONB) and is served by `GET /v1/me/models` and `PUT /v1/me/models`; a pick without a price is refused with the offending field.
 - Precedence at launch: `preference.model ?? config.model`; the fast model is `preference.fastModel ?? config.fastModel`; rules are checked on `preference.reviewModel ?? <the run's model>`: a `review` runs on it, a `full_review`'s rule sessions too (`review.model` in the context, a model the run's key allows). Only the picks a run uses are checked against the price list. This applies only to runs the user pays for: their own runs, and the escalations, retries and review comments billed to them. The configuration's per-mode `models` (`models.review: claude-sonnet-5-5`) are gone: a benchmark on 2026-11-20 (5 Podman Desktop pull requests and a sandbox one) found the free DeepSeek V4.1 Flash as good as Sonnet at checking rules, so the choice moved to each user.
 - A run whose pick lost its price since it was saved is **refused**, not silently run on another model: the refusal links to the key page.
-- Whether the payer's endpoint serves a picked model isn't checked: a model it doesn't serve fails the run at its first call, as a configured one does.
+- The payer's key's endpoint must offer every model the run uses, at a price (§7): otherwise the run is refused, naming the endpoint and the model, with a link to the key page.
 
 ## 6. Several keys
 
@@ -81,4 +81,12 @@ flowchart LR
 - A key deleted after the launcher chose it refuses the run (`this account's LLM key was deleted meanwhile`), whether the deletion is seen by the cap check, the unsealing, or the run's foreign key.
 - The migration made each existing key its user's default, named after its endpoint, with the user's caps, and attributed every past run to it. It keeps `users.monthly_cap_micros` and `monthly_token_cap`, unused, so a controller of the previous release keeps reading users during the rollout; a later migration drops them (#259). What can't stay compatible: the previous release saves a key by `user_id`, no longer unique, so a save it handles during the rollout fails, and the runs it starts then aren't attributed to a key (repository and thread caps still bound them). Rolling the controller back past this release leaves saving keys broken until it rolls forward again.
 - Model picks (§5) stay per user, whichever key pays.
+
+## 7. Endpoints' providers and catalogs
+
+- **Providers** (`packages/providers`) are what differs between kinds of endpoint: how a key is checked, and where models and prices come from. The controller gives a provider its safe GET (public addresses only, no redirect, bounded) and keeps every policy; a provider only returns data. An endpoint's provider never changes, like its base URL. This version has one, `generic`: any Anthropic-compatible API, its keys checked on `GET /v1/models`, its models and prices uploaded by an administrator as a `pricing.json` (Bifrost's price-list format, plus `free` and `max_run_tokens`).
+- **Catalogs** (`llm_endpoint_models`): each endpoint's models, offered by an administrator, never deleted. A model is priced (input and output above $0, every field Bifrost's price patch accepts), free with a token ceiling, or unpriced: an unpriced model can't be offered. An upload replaces the catalog: a changed price is a new row, a model it no longer names loses its price and stops being offered.
+- **Prices** (`llm_model_prices`) are append-only: every price a model had, with its source (`seed`, `upload`, `feed`). A database check keeps a feed from ever making a model free; composite keys keep a model's current price its own, and an endpoint's defaults its own models.
+- **Runs** resolve their models (the user's picks, else the configuration's) against their key's endpoint, and record what they were minted with (`run_models`: model and price per role). The Bifrost overrides come from those prices; settlement reads `run_models`, never the live catalog.
+- **The migration** seeded every existing endpoint with `deploy/bifrost/pricing.json` as literal values, filtered as the controller filtered it before, and the configuration's models as defaults: runs cost what they did. A new generic endpoint brings its own `pricing.json` when it's approved; one approved by `LLM_ENDPOINT_DEFAULTS` starts empty, and runs on it are refused until an administrator uploads one. `LLM_PRICING_FILE` is no longer read; it stays set, and mounted, for a rollback, and goes in a later release.
 
