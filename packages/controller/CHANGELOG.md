@@ -1,5 +1,11 @@
 # @open-macaron/controller
 
+## 0.31.2
+
+### Patch Changes
+
+- 75978de: Compact answers say where work continues ("Work continues in #N.") in the answer itself, above the footer, instead of as a full-size line between the footer's small lines.
+
 ## 0.31.1
 
 ### Patch Changes
