@@ -1,5 +1,11 @@
 # @open-macaron/agent-cli
 
+## 0.5.13
+
+### Patch Changes
+
+- 8b1e95d: An implement run ends its pull request's body with `Fixes #<issue>` when the change resolves the issue, so GitHub closes it on merge (`Related to #<issue>` when it covers only part of it).
+
 ## 0.5.12
 
 ### Patch Changes
