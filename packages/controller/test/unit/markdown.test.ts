@@ -93,18 +93,16 @@ describe("status header", () => {
 });
 
 describe("runFooter", () => {
-  it("names the runner, the model and the run by its id, says where work continues, and keeps the spent line replaceable", () => {
+  it("names the runner, the model and the run by its id, and keeps the spent line replaceable", () => {
     const commit = CommitSha.parse("abcdef1".padEnd(40, "0"));
     const footer = runFooter(
       { loop: 2, mode: "reproduce", platform: "windows", model: "anthropic:claude-opus-5.5", runUrl: "https://example.org/run/9", knowledge: { commit, lessons: [lesson] }, runner: "windows-2025", ghRunId: 9 },
-      "Work continues in #42.",
       spentLine(0, true),
     );
     expect(footer).toBe(
       [
         "---",
         `<sub>macaron-bot · loop 2 · \`reproduce\` · runner \`windows-2025\` · model \`anthropic:claude-opus-5.5\` · [run 9](https://example.org/run/9) · 1 lesson from [open-macaron/knowledge@abcdef1](https://github.com/open-macaron/knowledge/tree/${commit})</sub>`,
-        "Work continues in #42.",
         "<sub>Spent on this thread: $0.00 ⏳.</sub>",
       ].join("\n"),
     );
@@ -112,7 +110,7 @@ describe("runFooter", () => {
   });
 
   it("leaves out what a run doesn't have", () => {
-    expect(runFooter({ loop: 1, mode: "plan", platform: "linux", model: "claude-sonnet-5-5", runUrl: null, knowledge: none, runner: undefined, ghRunId: null }, "", spentLine(0, false))).toBe(
+    expect(runFooter({ loop: 1, mode: "plan", platform: "linux", model: "claude-sonnet-5-5", runUrl: null, knowledge: none, runner: undefined, ghRunId: null }, spentLine(0, false))).toBe(
       "---\n<sub>macaron-bot · loop 1 · `plan` · model `claude-sonnet-5-5`</sub>\n<sub>Spent on this thread: $0.00.</sub>",
     );
   });

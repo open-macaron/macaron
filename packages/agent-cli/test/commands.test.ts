@@ -202,6 +202,11 @@ describe("prompts", () => {
     expect(system).toContain("`git status --short`");
   });
 
+  it("ask an implement run to close the issue it resolves with GitHub's keyword", async () => {
+    const context = RunContext.parse(JSON.parse(await readFile(paths(inputs).contextFile, "utf8")));
+    expect(systemPrompt(context, "/out")).toContain("ends with `Fixes #<the issue's number>` when the change resolves the issue");
+  });
+
   it("give a full review's verify session the verify instructions and actions, and leave the rules to the other session", async () => {
     const context = RunContext.parse(JSON.parse(await readFile(paths(inputs).contextFile, "utf8")));
     const system = systemPrompt(RunContext.parse({ ...context, mode: "full_review" }), "/out");

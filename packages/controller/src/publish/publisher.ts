@@ -324,11 +324,14 @@ export class Publisher {
     });
   }
 
-  /** A compact answer's footer: the run, its runner and model, where work continues, the thread's spending. */
+  /**
+   * A compact answer's tail: where work continues, part of the answer (the pull request is often what
+   * the reader came for), then the footer with the run, its runner and model, and the thread's spending.
+   */
   private async footer(thread: ThreadRecord, subject: Subject, run: RunRecord, config: RepoConfig, runUrl: string | null): Promise<string> {
     const header = { loop: run.loop, mode: run.mode, model: run.model, runUrl, ...HeaderContext.parse(run.context) };
-    const [where] = workContinues(thread, subject);
-    return runFooter({ ...header, runner: runnerFor(config, header.platform), ghRunId: run.ghRunId }, where ?? "", spentLine(...(await this.spent(thread))));
+    const footer = runFooter({ ...header, runner: runnerFor(config, header.platform), ghRunId: run.ghRunId }, spentLine(...(await this.spent(thread))));
+    return [...workContinues(thread, subject), footer].join("\n\n");
   }
 
   /** A loop's comment stored under `effect`, once created. */
