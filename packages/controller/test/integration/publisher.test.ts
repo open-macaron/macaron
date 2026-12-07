@@ -58,6 +58,14 @@ class RecordingWriter extends UpstreamWriter {
     return Promise.resolve();
   }
 
+  override pullBody(): Promise<string> {
+    return Promise.resolve("");
+  }
+
+  override setPullBody(): Promise<void> {
+    return Promise.resolve();
+  }
+
   readonly reviews: { id: number; readonly pull: number; readonly commitId: string; body: string; readonly comments: number }[] = [];
 
   override createReview(_upstream: RepoRef, pull: number, commitId: string, body: string, comments: readonly unknown[]): Promise<number> {
@@ -187,6 +195,16 @@ describe("Publisher in compact mode", () => {
       ].join("\n"),
     ]);
     expect(writer.reactions).toEqual(["eyes", "+1"]);
+  });
+
+  it("says where work continues in the answer, above the footer", async () => {
+    const { thread, run, writer, publisher } = await dispatched();
+    await runs.updateThread(thread.id, { prNumber: 4242 });
+
+    await publisher.publish({ run, thread: await runs.threadById(thread.id), config: repoConfig(true), publishable: publishable(), runUrl: RUN_URL });
+
+    expect(writer.bodies()).toHaveLength(1);
+    expect(writer.bodies()[0]).toMatch(/^Reproduced on Linux: the editor crashes on start\.\n\nWork continues in #4242\.\n\n---\n<sub>macaron-bot · loop 1 [^\n]*<\/sub>\n<sub>Spent on this thread: \$0\.00 ⏳\.<\/sub>$/);
   });
 
   it("answers with the summary when the run has nothing to say", async () => {

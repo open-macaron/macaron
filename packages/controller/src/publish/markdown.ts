@@ -136,13 +136,13 @@ export function statusHeader(header: StatusHeader): string {
  * A compact answer's footer, under a rule and in `<sub>` so it stays out of the way. The spent line
  * stays a line of its own, for withSpentLine once the cost settles.
  */
-export function runFooter(footer: RunFooter, where: string, spent: string): string {
+export function runFooter(footer: RunFooter, spent: string): string {
   const parts = ["macaron-bot", `loop ${String(footer.loop)}`, `\`${footer.mode}\``];
   // The runner label names the platform already.
   if (footer.runner !== undefined) parts.push(`runner \`${footer.runner}\``);
   parts.push(`model \`${footer.model}\``);
   if (footer.runUrl !== null) parts.push(`[run${footer.ghRunId === null ? "" : ` ${String(footer.ghRunId)}`}](${footer.runUrl})`);
-  return ["---", `<sub>${[...parts, ...lessonsPart(footer.knowledge)].join(" · ")}</sub>`, ...(where === "" ? [] : [where]), spent].join("\n");
+  return ["---", `<sub>${[...parts, ...lessonsPart(footer.knowledge)].join(" · ")}</sub>`, spent].join("\n");
 }
 
 function lessonsPart({ commit, lessons }: StatusHeader["knowledge"]): string[] {
