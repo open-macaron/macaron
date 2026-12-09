@@ -54,9 +54,9 @@ describe("generic pricing documents", () => {
       ["claude-haiku-5-5", true, "priced"],
       ["claude-opus-5-5", true, "priced"],
       ["claude-sonnet-5-5", true, "priced"],
-      ["rits/deepseek-ai/DeepSeek-V4.1-Flash-1017", true, "free"],
+      ["rits/meta-models/Muse-Spark-Open-816B-A42B-NVFP4", true, "free"],
     ]);
-    expect(models.find((model) => model.name === "rits/deepseek-ai/DeepSeek-V4.1-Flash-1017")?.price).toEqual({ free: true, maxRunTokens: 50_000_000 });
+    expect(models.find((model) => model.name === "rits/meta-models/Muse-Spark-Open-816B-A42B-NVFP4")?.price).toEqual({ free: true, maxRunTokens: 50_000_000 });
     // Token limits and capabilities aren't prices.
     const sonnet = models.find((model) => model.name === "claude-sonnet-5-5")?.price;
     expect(sonnet !== undefined && "patch" in sonnet ? Object.keys(sonnet.patch) : []).not.toContain("max_input_tokens");

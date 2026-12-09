@@ -146,7 +146,7 @@ test("an endpoint's page lists its models and prices; an admin uploads new price
   const sonnet = page.getByRole("row", { name: /claude-sonnet-5-5/ });
   await expect(sonnet.getByText("Default", { exact: true })).toBeVisible();
   await expect(sonnet.getByText("Seeded", { exact: false })).toBeVisible();
-  await expect(page.getByRole("row", { name: /DeepSeek/ }).getByText("Free, up to 50.00M tokens a run")).toBeVisible();
+  await expect(page.getByRole("row", { name: /Muse-Spark/ }).getByText("Free, up to 50.00M tokens a run")).toBeVisible();
 
   // A new list: Opus is dropped (it loses its price), a model with a zero price stays unpriced.
   await page.getByRole("button", { name: "Upload pricing" }).click();
