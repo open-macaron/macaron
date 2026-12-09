@@ -13,8 +13,11 @@ const ReactionRecord = z.object({
     z.object({ kind: z.literal("issue"), number: z.int().positive() }),
     z.object({ kind: z.literal("issue-comment"), id: z.int().positive() }),
     z.object({ kind: z.literal("review-comment"), id: z.int().positive() }),
+    z.object({ kind: z.literal("review"), pull: z.int().positive(), id: z.int().positive() }),
   ]),
   reactionId: z.int().positive(),
+  // Review reactions are removed by content (GraphQL); records written before they existed have none.
+  content: z.enum(["eyes", "+1", "-1", "confused", "rocket"]).optional(),
 });
 
 /** Effect kinds: `eyes:<target>` when work starts, `outcome:<target>` when it ends. */
@@ -30,6 +33,7 @@ const REFUSALS_LOOP = -1;
 const REFUSALS_PER_HOUR = 30;
 
 function targetKey(target: ReactionTarget): string {
+  // Reviews by id alone, as their events are (`review:<id>`), so claims find them.
   return target.kind === "issue" ? `issue:${String(target.number)}` : `${target.kind}:${String(target.id)}`;
 }
 
@@ -39,7 +43,7 @@ export function reactionTargetOf(event: { readonly externalId: string; readonly 
   const number = Number(id);
   if (kind === "issue-comment") return { kind: "issue-comment", id: number };
   if (kind === "review-comment") return { kind: "review-comment", id: number };
-  // `issue:<n>` and review summaries (GitHub has no reactions on reviews): the subject itself.
+  if (kind === "review") return { kind: "review", pull: event.subjectNumber, id: number };
   return { kind: "issue", number: event.subjectNumber };
 }
 
@@ -74,7 +78,7 @@ export class ReactionTargets {
       await this.runs.once(threadId, REFUSALS_LOOP, `${REFUSED}${login.toLowerCase()}`, async () => {
         this.refusals.record();
         const reactionId = await this.writer.react(upstream, target, "-1");
-        return JSON.stringify({ target, reactionId });
+        return JSON.stringify({ target, reactionId, content: "-1" });
       });
     } catch (error: unknown) {
       this.logger.warn(`👎 failed: ${describeError(error)}`);
@@ -90,7 +94,7 @@ export class ReactionTargets {
     try {
       await this.runs.once(threadId, loop, `${EYES}${targetKey(target)}`, async () => {
         const reactionId = await this.writer.react(upstream, target, "eyes");
-        return JSON.stringify({ target, reactionId });
+        return JSON.stringify({ target, reactionId, content: "eyes" });
       });
     } catch (error: unknown) {
       this.logger.warn(`👀 failed: ${describeError(error)}`);
@@ -102,8 +106,8 @@ export class ReactionTargets {
       try {
         await this.runs.once(threadId, loop, `${OUTCOME}${targetKey(record.target)}`, async () => {
           const reactionId = await this.writer.react(upstream, record.target, outcome);
-          await this.writer.unreact(upstream, record.target, record.reactionId);
-          return JSON.stringify({ target: record.target, reactionId });
+          await this.writer.unreact(upstream, record.target, record.reactionId, "eyes");
+          return JSON.stringify({ target: record.target, reactionId, content: outcome });
         });
       } catch (error: unknown) {
         this.logger.warn(`final reaction failed: ${describeError(error)}`);
@@ -115,7 +119,7 @@ export class ReactionTargets {
   async adopt(threadId: string, fromLoop: number, toLoop: number, upstream: RepoRef): Promise<void> {
     for (const record of await this.records(threadId, fromLoop, OUTCOME)) {
       try {
-        await this.writer.unreact(upstream, record.target, record.reactionId);
+        await this.writer.unreact(upstream, record.target, record.reactionId, record.content);
       } catch (error: unknown) {
         this.logger.warn(`removing a previous reaction failed: ${describeError(error)}`);
       }

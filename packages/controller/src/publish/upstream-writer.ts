@@ -1,4 +1,5 @@
 import { Inject, Injectable } from "@nestjs/common";
+import { z } from "zod";
 import { GH_INTERACT, type GitHub } from "../github/github.ts";
 import { httpStatus, type RepoRef } from "../github/repo-ref.ts";
 
@@ -6,7 +7,15 @@ export type ReactionContent = "eyes" | "+1" | "-1" | "confused" | "rocket";
 export type ReactionTarget =
   | { readonly kind: "issue"; readonly number: number }
   | { readonly kind: "issue-comment"; readonly id: number }
-  | { readonly kind: "review-comment"; readonly id: number };
+  | { readonly kind: "review-comment"; readonly id: number }
+  /** A review's summary (the text submitted with "Comment" / "Request changes"). */
+  | { readonly kind: "review"; readonly pull: number; readonly id: number };
+
+/** Reviews have no reactions in REST, only in GraphQL: `PullRequestReview` is `Reactable`. */
+const ADD_REACTION = "mutation($id: ID!, $content: ReactionContent!) { addReaction(input: { subjectId: $id, content: $content }) { reaction { databaseId } } }";
+const REMOVE_REACTION = "mutation($id: ID!, $content: ReactionContent!) { removeReaction(input: { subjectId: $id, content: $content }) { clientMutationId } }";
+const GRAPHQL_CONTENT: Record<ReactionContent, string> = { eyes: "EYES", "+1": "THUMBS_UP", "-1": "THUMBS_DOWN", confused: "CONFUSED", rocket: "ROCKET" };
+const AddedReaction = z.object({ addReaction: z.object({ reaction: z.object({ databaseId: z.int().positive() }) }) });
 
 const UPDATE_REVIEW = "mutation($id: ID!, $body: String!) { updatePullRequestReview(input: { pullRequestReviewId: $id, body: $body }) { clientMutationId } }";
 
@@ -116,10 +125,19 @@ export class UpstreamWriter {
         return (await this.gh.rest.reactions.createForIssueComment({ ...upstream, comment_id: target.id, content })).data.id;
       case "review-comment":
         return (await this.gh.rest.reactions.createForPullRequestReviewComment({ ...upstream, comment_id: target.id, content })).data.id;
+      case "review": {
+        const { nodeId } = await this.review(upstream, target.pull, target.id);
+        const data: unknown = await this.gh.graphql(ADD_REACTION, { id: nodeId, content: GRAPHQL_CONTENT[content] });
+        return AddedReaction.parse(data).addReaction.reaction.databaseId;
+      }
     }
   }
 
-  async unreact(upstream: RepoRef, target: ReactionTarget, reactionId: number): Promise<void> {
+  /**
+   * Removes one of our reactions. GraphQL removes a review's by content, not by id: `content` is
+   * needed there, and a review reaction recorded without one can't be found again.
+   */
+  async unreact(upstream: RepoRef, target: ReactionTarget, reactionId: number, content: ReactionContent | undefined): Promise<void> {
     try {
       switch (target.kind) {
         case "issue":
@@ -131,6 +149,12 @@ export class UpstreamWriter {
         case "review-comment":
           await this.gh.rest.reactions.deleteForPullRequestComment({ ...upstream, comment_id: target.id, reaction_id: reactionId });
           return;
+        case "review": {
+          if (content === undefined) return;
+          const { nodeId } = await this.review(upstream, target.pull, target.id);
+          await this.gh.graphql(REMOVE_REACTION, { id: nodeId, content: GRAPHQL_CONTENT[content] });
+          return;
+        }
       }
     } catch (error: unknown) {
       if (httpStatus(error) !== 404) throw error;
