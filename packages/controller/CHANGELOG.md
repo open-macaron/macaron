@@ -1,5 +1,11 @@
 # @open-macaron/controller
 
+## 0.31.3
+
+### Patch Changes
+
+- 91d3f57: 👀 and the outcome reaction now go on the review that requested the work (through GraphQL), not on the pull request's body.
+
 ## 0.31.2
 
 ### Patch Changes
