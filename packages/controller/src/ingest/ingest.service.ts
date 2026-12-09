@@ -129,10 +129,7 @@ export class IngestService extends NotificationSink {
     return login.toLowerCase() === this.bot.identity.login.toLowerCase();
   }
 
-  /**
-   * Review summaries (the text submitted with "Comment" / "Request changes"). GitHub has no
-   * reactions on reviews, so 👀 goes on the PR itself.
-   */
+  /** Review summaries (the text submitted with "Comment" / "Request changes"). */
   private async reviews(subject: NotificationSubject, since: Date, trusted: Trust): Promise<Candidate[]> {
     const reviews = await this.gh.paginate(this.gh.rest.pulls.listReviews, { ...repoRef(subject.repo), pull_number: subject.number, per_page: 100 });
     const found: Candidate[] = [];
@@ -142,7 +139,7 @@ export class IngestService extends NotificationSink {
       if (this.isBot(author) || (await trusted(review.user)) === undefined) continue;
       found.push({
         event: { externalId: `review:${String(review.id)}`, author, authorId: review.user?.id ?? null, kind: "review", url: review.html_url, body: review.body },
-        target: { kind: "issue", number: subject.number },
+        target: { kind: "review", pull: subject.number, id: review.id },
       });
     }
     return found;
