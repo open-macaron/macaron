@@ -254,18 +254,18 @@ test("a user picks the models a key's runs use, among its endpoint's, blank keep
     "claude-haiku-5-5",
     "claude-opus-5-5",
     "claude-sonnet-5-5",
-    "rits/deepseek-ai/DeepSeek-V4.1-Flash-1017 (free, capped by tokens)",
+    "rits/meta-models/Muse-Spark-Open-816B-A42B-NVFP4 (free, capped by tokens)",
   ]);
   await expect(fast.locator("option").first()).toHaveText("Endpoint default (claude-haiku-5-5)");
   await expect(review.locator("option").first()).toHaveText("Same as the model");
 
   await model.selectOption({ label: "claude-opus-5-5" });
-  await review.selectOption({ label: "rits/deepseek-ai/DeepSeek-V4.1-Flash-1017 (free, capped by tokens)" });
+  await review.selectOption({ label: "rits/meta-models/Muse-Spark-Open-816B-A42B-NVFP4 (free, capped by tokens)" });
   await page.getByRole("button", { name: "Save models" }).click();
   await expect(page.getByText(`The models of "Personal" are saved`)).toBeVisible();
   await page.reload();
   await expect(page.getByLabel("Model", { exact: true }).locator("option:checked")).toHaveText("claude-opus-5-5");
-  await expect(page.getByLabel("Review model").locator("option:checked")).toHaveText("rits/deepseek-ai/DeepSeek-V4.1-Flash-1017 (free, capped by tokens)");
+  await expect(page.getByLabel("Review model").locator("option:checked")).toHaveText("rits/meta-models/Muse-Spark-Open-816B-A42B-NVFP4 (free, capped by tokens)");
 
   // Blank again: the endpoint's defaults.
   await page.getByLabel("Model", { exact: true }).selectOption("");

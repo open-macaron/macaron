@@ -1,6 +1,7 @@
 import { cpSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import type { StartedPostgreSqlContainer } from "@testcontainers/postgresql";
 import { sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
@@ -10,11 +11,12 @@ import { z } from "zod";
 import { bifrostPatch } from "../../src/budget/bifrost-keys.ts";
 import { MIGRATIONS_FOLDER } from "../../src/db/db.module.ts";
 import { zPricingPatch } from "../../src/generated/bifrost/zod.gen.ts";
-import { PINNED_PRICES } from "../support/live.ts";
 import { startPostgres } from "../support/postgres.ts";
 
 /** The migration under test: its seed was hand-written from deploy/bifrost/pricing.json. */
 const MIGRATION = "20261202112643_model_catalogs";
+/** That file as the migration seeded it: the pinned list has changed since, the migration can't. */
+const SEEDED_PRICES = fileURLToPath(new URL("../fixtures/pricing-before-catalogs.json", import.meta.url));
 
 /**
  * What the controller pushed to Bifrost for each model before catalogs (PriceList.fromFile, then
@@ -23,7 +25,7 @@ const MIGRATION = "20261202112643_model_catalogs";
  */
 function pushedBefore(): ReadonlyMap<string, Readonly<Record<string, number>>> {
   const fields = new Set<string>(zPricingPatch.keyof().options);
-  const entries = z.record(z.string(), z.record(z.string(), z.unknown())).parse(JSON.parse(readFileSync(PINNED_PRICES, "utf8")));
+  const entries = z.record(z.string(), z.record(z.string(), z.unknown())).parse(JSON.parse(readFileSync(SEEDED_PRICES, "utf8")));
   return new Map(
     Object.entries(entries).map(([model, entry]) => [
       model,

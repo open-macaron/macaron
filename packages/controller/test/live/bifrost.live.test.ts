@@ -19,7 +19,7 @@ function pinnedModel(name: string): KeyModel {
 /** The models a run's key may use, at the prices production was seeded with. */
 const MODELS = ["claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"];
 /** Free on EnMaaS, and capped by tokens by the pinned list. */
-const FREE_MODEL = "rits/deepseek-ai/DeepSeek-V4.1-Flash-1017";
+const FREE_MODEL = "rits/meta-models/Muse-Spark-Open-816B-A42B-NVFP4";
 const GATEWAY = { providerType: "anthropic", aliases: false } satisfies Upstream["gateway"];
 
 /** Whether the developer's endpoint serves the free model: the token-cap test skips otherwise. */
