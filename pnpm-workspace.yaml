@@ -47,7 +47,7 @@ catalog:
   "@sindresorhus/slugify": 4.0.1
   p-retry: 8.0.1
   diff: 9.0.0
-  "@octokit/webhooks": 14.2.0
+  "@octokit/webhooks": 14.3.0
   # Users: GitHub sign-in and sessions (controller), its client (web)
   better-auth: 1.7.27
   # Approved LLM endpoints: only public unicast addresses (IPv4 and IPv6 ranges, IPv4-mapped included)
