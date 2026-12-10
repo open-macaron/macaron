@@ -242,12 +242,12 @@ test("a key starts with a token cap for free models, which its owner changes and
   await expect(page.getByRole("progressbar", { name: "Share of the monthly token cap of Personal used" })).toBeHidden();
 });
 
-test("a user picks the models a key's runs use, among its endpoint's, blank keeping the endpoint's defaults", async ({ signIn }) => {
+test("a user picks the models a key's runs use, per command too, blank keeping the endpoint's defaults", async ({ signIn }) => {
   const page = await signIn("defunkt");
   await page.goto("/settings/key");
   const model = page.getByLabel("Model", { exact: true });
   const fast = page.getByLabel("Fast model");
-  const review = page.getByLabel("Review model");
+  const command = (name: string) => page.getByLabel(name, { exact: true });
   // What the key's endpoint offers, beside its defaults.
   await expect(model.locator("option")).toHaveText([
     "Endpoint default (claude-sonnet-5-5)",
@@ -257,21 +257,24 @@ test("a user picks the models a key's runs use, among its endpoint's, blank keep
     "rits/meta-models/Muse-Spark-Open-816B-A42B-NVFP4 (free, capped by tokens)",
   ]);
   await expect(fast.locator("option").first()).toHaveText("Endpoint default (claude-haiku-5-5)");
-  await expect(review.locator("option").first()).toHaveText("Same as the model");
+  await expect(command("review").locator("option").first()).toHaveText("Same as the model");
 
-  await model.selectOption({ label: "claude-opus-5-5" });
-  await review.selectOption({ label: "rits/meta-models/Muse-Spark-Open-816B-A42B-NVFP4 (free, capped by tokens)" });
+  await command("plan").selectOption({ label: "claude-opus-5-5" });
+  await command("implement").selectOption({ label: "claude-opus-5-5" });
+  await command("review").selectOption({ label: "rits/meta-models/Muse-Spark-Open-816B-A42B-NVFP4 (free, capped by tokens)" });
+  await command("verify").selectOption({ label: "rits/meta-models/Muse-Spark-Open-816B-A42B-NVFP4 (free, capped by tokens)" });
   await page.getByRole("button", { name: "Save models" }).click();
   await expect(page.getByText(`The models of "Personal" are saved`)).toBeVisible();
   await page.reload();
-  await expect(page.getByLabel("Model", { exact: true }).locator("option:checked")).toHaveText("claude-opus-5-5");
-  await expect(page.getByLabel("Review model").locator("option:checked")).toHaveText("rits/meta-models/Muse-Spark-Open-816B-A42B-NVFP4 (free, capped by tokens)");
+  await expect(model).toHaveValue("");
+  await expect(command("implement").locator("option:checked")).toHaveText("claude-opus-5-5");
+  await expect(command("verify").locator("option:checked")).toHaveText("rits/meta-models/Muse-Spark-Open-816B-A42B-NVFP4 (free, capped by tokens)");
+  await expect(command("triage")).toHaveValue("");
 
-  // Blank again: the endpoint's defaults.
-  await page.getByLabel("Model", { exact: true }).selectOption("");
-  await page.getByLabel("Review model").selectOption("");
+  // Blank again: the key's model.
+  for (const name of ["plan", "implement", "review", "verify"]) await command(name).selectOption("");
   await page.getByRole("button", { name: "Save models" }).click();
   await expect(page.getByText(`The models of "Personal" are saved`)).toBeVisible();
   await page.reload();
-  await expect(page.getByLabel("Model", { exact: true })).toHaveValue("");
+  await expect(command("review")).toHaveValue("");
 });

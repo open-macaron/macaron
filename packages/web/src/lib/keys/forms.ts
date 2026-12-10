@@ -1,3 +1,4 @@
+import type { Mode } from "@open-macaron/contracts/mode";
 import { z } from "zod";
 
 // The key form's input, shared by its remote function (server validation) and the form
@@ -80,5 +81,18 @@ const Pick = z
   .optional()
   .transform((id) => (id === undefined || id === "" ? null : id));
 
+/** A model per mode: blank runs the mode on the key's model. Exhaustive: a new mode doesn't compile without its field. */
+const modePicks: Readonly<Record<Mode, typeof Pick>> = {
+  triage: Pick,
+  plan: Pick,
+  implement: Pick,
+  address_review: Pick,
+  reproduce: Pick,
+  verify: Pick,
+  retro: Pick,
+  review: Pick,
+  full_review: Pick,
+};
+
 /** A key's models, among its endpoint's offered ones. */
-export const PicksInput = z.object({ keyId: z.uuid(), modelId: Pick, fastModelId: Pick, reviewModelId: Pick });
+export const PicksInput = z.object({ keyId: z.uuid(), modelId: Pick, fastModelId: Pick, modes: z.object(modePicks) });
