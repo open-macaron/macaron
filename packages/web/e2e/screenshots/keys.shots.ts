@@ -8,8 +8,10 @@ test("key models", async ({ signIn }) => {
   await page.goto("/settings/key");
   await expect(page.getByLabel("Model", { exact: true })).toBeVisible();
   await shoot(page, "key-page", { full: true });
-  await page.getByLabel("Model", { exact: true }).selectOption({ label: "claude-opus-5-5" });
-  await page.getByLabel("Review model").selectOption({ label: "rits/meta-models/Muse-Spark-Open-816B-A42B-NVFP4 (free, capped by tokens)" });
+  await page.getByLabel("plan", { exact: true }).selectOption({ label: "claude-opus-5-5" });
+  await page.getByLabel("implement", { exact: true }).selectOption({ label: "claude-opus-5-5" });
+  await page.getByLabel("review", { exact: true }).selectOption({ label: "rits/meta-models/Muse-Spark-Open-816B-A42B-NVFP4 (free, capped by tokens)" });
+  await page.getByLabel("verify", { exact: true }).selectOption({ label: "rits/meta-models/Muse-Spark-Open-816B-A42B-NVFP4 (free, capped by tokens)" });
   await page.getByRole("button", { name: "Save models" }).click();
   await expect(page.getByText(`The models of "Personal" are saved`)).toBeVisible();
   await shoot(page, "key-models-saved");

@@ -1,3 +1,4 @@
+import { Mode } from "@open-macaron/contracts/mode";
 import { invalid } from "@sveltejs/kit";
 import { command, form, query } from "$app/server";
 import { z } from "zod";
@@ -109,12 +110,17 @@ export const removeTarget = command(z.string().min(1).max(141), async (target) =
   void getMyKeys().refresh();
 });
 
-/** A key's models, among its endpoint's offered ones: blank keeps the endpoint's default. */
-export const setPicks = form(PicksInput, async ({ keyId, modelId, fastModelId, reviewModelId }, issue) => {
+/** A key's models, among its endpoint's offered ones: blank keeps the endpoint's default, or the key's model for a mode. */
+export const setPicks = form(PicksInput, async ({ keyId, modelId, fastModelId, modes }, issue) => {
   requireUser();
-  const result = await updateMyLlmKey({ client: controller(), path: { id: keyId }, body: { picks: { modelId, fastModelId, reviewModelId } } });
+  const picked = Object.fromEntries(Object.entries(modes).filter((entry): entry is [string, string] => entry[1] !== null));
+  const result = await updateMyLlmKey({ client: controller(), path: { id: keyId }, body: { picks: { modelId, fastModelId, modes: picked } } });
   const refusal = fieldRefusal(result);
-  if (refusal !== undefined) invalid(refusal.field === "fastModelId" ? issue.fastModelId(refusal.message) : refusal.field === "reviewModelId" ? issue.reviewModelId(refusal.message) : issue.modelId(refusal.message));
+  if (refusal !== undefined) {
+    // The controller names a mode's pick `modes.<mode>`.
+    const mode = refusal.field.startsWith("modes.") ? Mode.safeParse(refusal.field.slice("modes.".length)) : undefined;
+    invalid(refusal.field === "fastModelId" ? issue.fastModelId(refusal.message) : mode?.success === true ? issue.modes[mode.data](refusal.message) : issue.modelId(refusal.message));
+  }
   const key = unwrap(result);
   void getMyKeys().refresh();
   return { name: key.name };

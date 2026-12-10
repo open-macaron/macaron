@@ -67,8 +67,7 @@ const PINNED = PricingDocument.parse(JSON.parse(readFileSync(new URL("../../../d
 /** The price fields the admin page shows; the real catalog keeps every field Bifrost bills by. */
 const SHOWN = new Set(["input_cost_per_token", "output_cost_per_token", "cache_read_input_token_cost", "cache_creation_input_token_cost"]);
 
-const NO_PICKS: LlmKey["picks"] = { modelId: null, fastModelId: null, reviewModelId: null };
-const PICK_FIELDS: readonly (keyof LlmKey["picks"])[] = ["modelId", "fastModelId", "reviewModelId"];
+const NO_PICKS: LlmKey["picks"] = { modelId: null, fastModelId: null, modes: {} };
 
 export const SESSION_COOKIE = "__Secure-macaron.session_token";
 const DAY = 86_400_000;
@@ -528,9 +527,9 @@ async function llmKeyRoute(url: URL, method: string, user: User, request: Incomi
     if (body.monthlyTokenCap !== undefined) existing.monthlyTokenCap = body.monthlyTokenCap;
     if (body.picks !== undefined) {
       const offered = new Set(offeredOn(existing.endpoint.id).map((model) => model.id));
-      for (const field of PICK_FIELDS) {
-        const picked = body.picks[field];
-        if (picked !== null && !offered.has(picked)) return refused(field, "Pick one of the models this key's endpoint offers.");
+      const picked: [string, string | null][] = [["modelId", body.picks.modelId], ["fastModelId", body.picks.fastModelId], ...Object.entries(body.picks.modes).map(([mode, id]): [string, string] => [`modes.${mode}`, id])];
+      for (const [field, id] of picked) {
+        if (id !== null && !offered.has(id)) return refused(field, "Pick one of the models this key's endpoint offers.");
       }
       existing.picks = body.picks;
     }

@@ -1,13 +1,13 @@
 import { randomUUID } from "node:crypto";
 import type { StartedPostgreSqlContainer } from "@testcontainers/postgresql";
-import { Capability, PricingDocument, Ticket } from "@open-macaron/contracts";
+import { Capability, Mode, PricingDocument, Ticket } from "@open-macaron/contracts";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { ModelCatalogService } from "../../src/catalog/model-catalog.service.ts";
 import { modelNames, RunModelResolver, runModelRows } from "../../src/catalog/run-model-resolver.ts";
 import { FieldRefused } from "../../src/common/errors.ts";
 import { connectAndMigrate, type Db } from "../../src/db/db.module.ts";
-import { adminAudit, llmEndpointModels, llmEndpoints, llmKeys, llmModelPrices, users } from "../../src/db/schema.ts";
+import { adminAudit, llmEndpointModels, llmEndpoints, llmKeyModeModels, llmKeys, llmModelPrices, users } from "../../src/db/schema.ts";
 import type { ChosenKey } from "../../src/keys/llm-keys.service.ts";
 import { RunsRepository } from "../../src/runs/runs.repository.ts";
 import { catalogService, PRICING } from "../support/catalog.ts";
@@ -197,7 +197,7 @@ describe("RunModelResolver", () => {
   let keyCount = 0;
 
   /** A key of the admin on `endpointId` (its seal never opened here), with the picks given by name. */
-  async function keyOn(endpointId: string, picks: { model?: string; fast?: string; review?: string } = {}): Promise<ChosenKey> {
+  async function keyOn(endpointId: string, picks: { model?: string; fast?: string; modes?: Partial<Record<Mode, string>> } = {}): Promise<ChosenKey> {
     keyCount += 1;
     const name = `Key ${String(keyCount)}`;
     const pick = async (model: string | undefined): Promise<string | null> => (model === undefined ? null : await idOf(endpointId, model));
@@ -215,10 +215,12 @@ describe("RunModelResolver", () => {
         validatedAt: new Date(),
         modelId: await pick(picks.model),
         fastModelId: await pick(picks.fast),
-        reviewModelId: await pick(picks.review),
       })
       .returning({ id: llmKeys.id });
     if (key === undefined) throw new Error("no key");
+    for (const [mode, model] of Object.entries(picks.modes ?? {})) {
+      await db.insert(llmKeyModeModels).values({ keyId: key.id, endpointId, mode: Mode.parse(mode), modelId: await idOf(endpointId, model) });
+    }
     return { id: key.id, name, endpointId };
   }
 
@@ -230,8 +232,8 @@ describe("RunModelResolver", () => {
     expect(runModelRows(resolved.models).map((row) => row.role)).toEqual(["model", "fast"]);
   });
 
-  it("runs on a key's picks; a review on its review model, a full review's rule checks too when it differs", async () => {
-    const key = await keyOn(gateway, { model: "free-preview", review: "claude-sonnet-5-5" });
+  it("runs on a key's picks; a review on its review pick, a full review's rule checks too when it differs", async () => {
+    const key = await keyOn(gateway, { model: "free-preview", modes: { review: "claude-sonnet-5-5" } });
     const plan = await resolver().forKey(key, "plan", SETTINGS);
     expect("models" in plan ? modelNames(plan.models) : plan).toEqual({ model: "free-preview", fastModel: "claude-haiku-5-5", reviewModel: "free-preview" });
     const review = await resolver().forKey(key, "review", SETTINGS);
@@ -240,6 +242,23 @@ describe("RunModelResolver", () => {
     if (!("models" in full)) throw new Error(full.refusal);
     expect([full.models.model.name, full.models.review?.name]).toEqual(["free-preview", "claude-sonnet-5-5"]);
     expect(runModelRows(full.models).map((row) => row.role)).toEqual(["model", "fast", "review"]);
+  });
+
+  it("runs each mode on the key's pick for it, the others on the key's model", async () => {
+    const key = await keyOn(gateway, { model: "free-preview", modes: { implement: "claude-sonnet-5-5", verify: "claude-haiku-5-5", full_review: "claude-sonnet-5-5", review: "claude-sonnet-5-5" } });
+    const modelOf = async (mode: Mode): Promise<unknown> => {
+      const resolved = await resolver().forKey(key, mode, SETTINGS);
+      return "models" in resolved ? [resolved.models.model.name, resolved.models.review?.name] : resolved;
+    };
+    expect(await modelOf("implement")).toEqual(["claude-sonnet-5-5", undefined]);
+    expect(await modelOf("verify")).toEqual(["claude-haiku-5-5", undefined]);
+    expect(await modelOf("plan")).toEqual(["free-preview", undefined]);
+    // Its rules on the review pick, which is its own model here: no rule session of their own.
+    expect(await modelOf("full_review")).toEqual(["claude-sonnet-5-5", undefined]);
+    const haiku = await idOf(gateway, "claude-haiku-5-5");
+    await db.update(llmEndpointModels).set({ offered: false }).where(eq(llmEndpointModels.id, haiku));
+    expect(await resolver().forKey(key, "verify", SETTINGS)).toEqual({ refusal: `the model your key "${key.name}" picks for verify (claude-haiku-5-5) isn't offered at a price any more: pick another on macaron (${SETTINGS})` });
+    await db.update(llmEndpointModels).set({ offered: true }).where(eq(llmEndpointModels.id, haiku));
   });
 
   it("refuses a run when the endpoint has no default and the key picks none, or a pick or default isn't offered at a price", async () => {
@@ -254,7 +273,7 @@ describe("RunModelResolver", () => {
     await db.update(llmEndpointModels).set({ offered: false }).where(eq(llmEndpointModels.id, await idOf(gateway, "claude-sonnet-5-5")));
     const defaults = await keyOn(gateway, { model: "free-preview" });
     expect(await resolver().forKey(defaults, "plan", SETTINGS)).toMatchObject({ models: { model: { name: "free-preview" } } });
-    const reviewing = await keyOn(gateway, { review: "free-preview" });
+    const reviewing = await keyOn(gateway, { modes: { review: "free-preview" } });
     expect(await resolver().forKey(reviewing, "plan", SETTINGS)).toEqual({
       refusal: `Gateway's default model (claude-sonnet-5-5) isn't offered at a price: pick models for your key "${reviewing.name}" on macaron, or ask an administrator (${SETTINGS})`,
     });
@@ -264,6 +283,8 @@ describe("RunModelResolver", () => {
   it("keeps a key's picks on its own endpoint, in the database itself", async () => {
     const key = await keyOn(gateway);
     await expect(db.update(llmKeys).set({ modelId: await idOf(other, "claude-sonnet-5-5") }).where(eq(llmKeys.id, key.id))).rejects.toThrow();
+    await expect(db.insert(llmKeyModeModels).values({ keyId: key.id, endpointId: gateway, mode: "plan", modelId: await idOf(other, "claude-sonnet-5-5") })).rejects.toThrow();
+    await expect(db.insert(llmKeyModeModels).values({ keyId: key.id, endpointId: other, mode: "plan", modelId: await idOf(other, "claude-sonnet-5-5") })).rejects.toThrow();
   });
 
   it("tells settlement whether a run was minted on free models only, from what it recorded", async () => {

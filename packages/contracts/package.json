@@ -16,6 +16,11 @@
       "types": "./dist/capability.d.ts",
       "default": "./dist/capability.js"
     },
+    "./mode": {
+      "@open-macaron/source": "./src/mode.ts",
+      "types": "./dist/mode.d.ts",
+      "default": "./dist/mode.js"
+    },
     "./auth": {
       "@open-macaron/source": "./src/auth-fields.ts",
       "types": "./dist/auth-fields.d.ts",

@@ -331,9 +331,10 @@ export type KeyTarget = z.infer<typeof KeyTarget>;
 
 /**
  * The models a key's runs use, among its endpoint's offered ones; null for the endpoint's default.
- * Rules are checked on the review model, the key's model when it picks none.
+ * `modes` overrides the model for the modes it names, the others run on `modelId`. Rules are
+ * checked on the `review` pick: a review runs on it, a full review's rule sessions too.
  */
-export const KeyModelPicks = z.object({ modelId: z.uuid().nullable(), fastModelId: z.uuid().nullable(), reviewModelId: z.uuid().nullable() });
+export const KeyModelPicks = z.object({ modelId: z.uuid().nullable(), fastModelId: z.uuid().nullable(), modes: z.partialRecord(Mode, z.uuid()) });
 export type KeyModelPicks = z.infer<typeof KeyModelPicks>;
 
 /** One of a user's saved keys, as its owner sees it: never the key itself, only its last 4 characters. */

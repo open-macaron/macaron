@@ -135,7 +135,9 @@ export type GetMyLlmKeysResponses = {
             picks: {
                 modelId: string | null;
                 fastModelId: string | null;
-                reviewModelId: string | null;
+                modes: {
+                    [key: string]: string;
+                };
             };
             validatedAt: string;
             createdAt: string;
@@ -232,7 +234,9 @@ export type AddMyLlmKeyResponses = {
             picks: {
                 modelId: string | null;
                 fastModelId: string | null;
-                reviewModelId: string | null;
+                modes: {
+                    [key: string]: string;
+                };
             };
             validatedAt: string;
             createdAt: string;
@@ -292,7 +296,9 @@ export type UpdateMyLlmKeyData = {
         picks?: {
             modelId: string | null;
             fastModelId: string | null;
-            reviewModelId: string | null;
+            modes: {
+                [key: string]: string;
+            };
         };
     };
     path: {
@@ -345,7 +351,9 @@ export type UpdateMyLlmKeyResponses = {
         picks: {
             modelId: string | null;
             fastModelId: string | null;
-            reviewModelId: string | null;
+            modes: {
+                [key: string]: string;
+            };
         };
         validatedAt: string;
         createdAt: string;
@@ -422,7 +430,9 @@ export type ReplaceMyLlmKeyResponses = {
             picks: {
                 modelId: string | null;
                 fastModelId: string | null;
-                reviewModelId: string | null;
+                modes: {
+                    [key: string]: string;
+                };
             };
             validatedAt: string;
             createdAt: string;
