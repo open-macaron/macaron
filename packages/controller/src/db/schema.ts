@@ -527,7 +527,10 @@ export const llmKeys = pgTable(
     /** The models its runs use, among its endpoint's (composite keys); null for the endpoint's default. */
     modelId: uuid("model_id"),
     fastModelId: uuid("fast_model_id"),
-    /** What checks the knowledge rules; null for the key's model. */
+    /**
+     * Unused since picks moved per mode (llm_key_mode_models, its `review` row): copied there by
+     * the migration, kept so the previous release keeps serving during a rollout.
+     */
     reviewModelId: uuid("review_model_id"),
     /** What the runs billed to it may cost each calendar month (UTC); null for no cap. */
     monthlyCapMicros: usdMicros("monthly_cap_micros"),
@@ -539,10 +542,31 @@ export const llmKeys = pgTable(
   (table): PgTableExtraConfigValue[] => [
     uniqueIndex("llm_keys_user_name").on(table.userId, table.name),
     uniqueIndex("llm_keys_user_default").on(table.userId).where(sql`${table.isDefault}`),
+    // What llm_key_mode_models refers to, so that a mode's pick stays on its key's endpoint.
+    uniqueIndex("llm_keys_id_endpoint").on(table.id, table.endpointId),
     // A key picks among its own endpoint's models only.
     foreignKey({ name: "llm_keys_model_fkey", columns: [table.endpointId, table.modelId], foreignColumns: [llmEndpointModels.endpointId, llmEndpointModels.id] }).onDelete("restrict"),
     foreignKey({ name: "llm_keys_fast_model_fkey", columns: [table.endpointId, table.fastModelId], foreignColumns: [llmEndpointModels.endpointId, llmEndpointModels.id] }).onDelete("restrict"),
     foreignKey({ name: "llm_keys_review_model_fkey", columns: [table.endpointId, table.reviewModelId], foreignColumns: [llmEndpointModels.endpointId, llmEndpointModels.id] }).onDelete("restrict"),
+  ],
+);
+
+/**
+ * The model a key's runs of one mode use instead of the key's model (llm_keys.model_id). Its
+ * `review` row also checks a full review's rules. Kept on the key's endpoint by composite keys.
+ */
+export const llmKeyModeModels = pgTable(
+  "llm_key_mode_models",
+  {
+    keyId: uuid("key_id").notNull(),
+    endpointId: uuid("endpoint_id").notNull(),
+    mode: runMode("mode").notNull(),
+    modelId: uuid("model_id").notNull(),
+  },
+  (table): PgTableExtraConfigValue[] => [
+    primaryKey({ columns: [table.keyId, table.mode] }),
+    foreignKey({ name: "llm_key_mode_models_key_fkey", columns: [table.keyId, table.endpointId], foreignColumns: [llmKeys.id, llmKeys.endpointId] }).onDelete("cascade"),
+    foreignKey({ name: "llm_key_mode_models_model_fkey", columns: [table.endpointId, table.modelId], foreignColumns: [llmEndpointModels.endpointId, llmEndpointModels.id] }).onDelete("restrict"),
   ],
 );
 

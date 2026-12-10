@@ -1,0 +1,265 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "14e3e823-367a-48dc-8208-0c143baf1e89",
+  "prevIds": [
+    "0f476da9-ce08-425f-8176-4543de327639"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "llm_key_mode_models"
+      ],
+      "writes": [
+        "s|tbl|public.llm_key_mode_models",
+        "n|tbl|public.llm_key_mode_models",
+        "e|tbl|public.llm_key_mode_models",
+        "n|rel|public.llm_key_mode_models",
+        "n|type|public.llm_key_mode_models",
+        "n|rel|public.llm_key_mode_models_pkey"
+      ],
+      "reads": [
+        "n|sch|public",
+        "n|enum|public.run_mode"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "llm_keys",
+        "llm_keys_id_endpoint"
+      ],
+      "writes": [
+        "s|idx|public.llm_keys_id_endpoint",
+        "n|idx|public.llm_keys_id_endpoint",
+        "e|idx|public.llm_keys_id_endpoint",
+        "n|rel|public.llm_keys_id_endpoint"
+      ],
+      "reads": [
+        "n|tbl|public.llm_keys",
+        "n|sch|public",
+        "n|col|public.llm_keys.id",
+        "n|col|public.llm_keys.endpoint_id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "llm_key_mode_models"
+      ],
+      "writes": [
+        "s|fk|public.llm_key_mode_models.llm_key_mode_models_key_fkey",
+        "n|fk|public.llm_key_mode_models.llm_key_mode_models_key_fkey",
+        "e|fk|public.llm_key_mode_models.llm_key_mode_models_key_fkey",
+        "n|con|public.llm_key_mode_models.llm_key_mode_models_key_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.llm_key_mode_models",
+        "n|sch|public",
+        "n|tbl|public.llm_keys",
+        "n|sch|public",
+        "n|col|public.llm_key_mode_models.key_id",
+        "n|col|public.llm_key_mode_models.endpoint_id",
+        "n|col|public.llm_keys.id",
+        "n|col|public.llm_keys.endpoint_id",
+        "e|uniqueness|public.llm_keys.endpoint_id.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "llm_key_mode_models"
+      ],
+      "writes": [
+        "s|fk|public.llm_key_mode_models.llm_key_mode_models_model_fkey",
+        "n|fk|public.llm_key_mode_models.llm_key_mode_models_model_fkey",
+        "e|fk|public.llm_key_mode_models.llm_key_mode_models_model_fkey",
+        "n|con|public.llm_key_mode_models.llm_key_mode_models_model_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.llm_key_mode_models",
+        "n|sch|public",
+        "n|tbl|public.llm_endpoint_models",
+        "n|sch|public",
+        "n|col|public.llm_key_mode_models.endpoint_id",
+        "n|col|public.llm_key_mode_models.model_id",
+        "n|col|public.llm_endpoint_models.endpoint_id",
+        "n|col|public.llm_endpoint_models.id",
+        "e|uniqueness|public.llm_endpoint_models.endpoint_id.id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "llm_key_mode_models",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "llm_key_mode_models",
+        "name": "key_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "llm_key_mode_models",
+        "name": "endpoint_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "llm_key_mode_models",
+        "name": "mode",
+        "type": "run_mode",
+        "typeSchema": "public",
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "llm_key_mode_models",
+        "name": "model_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "llm_keys",
+        "name": "llm_keys_id_endpoint",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "endpoint_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "llm_key_mode_models",
+        "name": "llm_key_mode_models_key_fkey",
+        "nameExplicit": true,
+        "columns": [
+          "key_id",
+          "endpoint_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "llm_keys",
+        "columnsTo": [
+          "id",
+          "endpoint_id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "llm_key_mode_models",
+        "name": "llm_key_mode_models_model_fkey",
+        "nameExplicit": true,
+        "columns": [
+          "endpoint_id",
+          "model_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "llm_endpoint_models",
+        "columnsTo": [
+          "endpoint_id",
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "RESTRICT",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "llm_key_mode_models",
+        "name": "llm_key_mode_models_pkey",
+        "columns": [
+          "key_id",
+          "mode"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    }
+  ]
+}

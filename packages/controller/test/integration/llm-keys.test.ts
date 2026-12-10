@@ -8,7 +8,7 @@ import { MonthlyCapService } from "../../src/accounts/monthly-cap.service.ts";
 import type { SessionUser } from "../../src/accounts/sessions.service.ts";
 import { FieldRefused, FreshSessionRequired, KeyStorageUnavailable, TooManyAttempts } from "../../src/common/errors.ts";
 import { connectAndMigrate, type Db } from "../../src/db/db.module.ts";
-import { llmEndpoints, llmKeyEvents, llmKeys, llmKeyTargets, users } from "../../src/db/schema.ts";
+import { llmEndpointModels, llmEndpoints, llmKeyEvents, llmKeys, llmKeyTargets, users } from "../../src/db/schema.ts";
 import type { EndpointRef } from "../../src/catalog/provider-registry.ts";
 import { KeyRing, keyAad, SealBroken } from "../../src/keys/key-ring.ts";
 import { KeyRotation } from "../../src/keys/key-rotation.ts";
@@ -214,6 +214,22 @@ describe("LlmKeysService", () => {
     expect(await rejection(keys().update(signedIn("user-b"), personal, { name: "Stolen" }))).toMatchObject({ field: "id" });
     await keys().update(signedIn("user-a"), await idOf("user-a", "Work"), { isDefault: true });
     await keys().update(signedIn("user-a"), personal, { name: "Personal" });
+  });
+
+  it("saves a key's model picks per mode, replacing the previous ones, among what its endpoint offers", async () => {
+    await db.insert(llmEndpointModels).values([
+      { id: SONNET_ID, endpointId, name: "claude-sonnet-5-5", upstreamId: "claude-sonnet-5-5", readsImages: true },
+      { id: OPUS_ID, endpointId, name: "claude-opus-5-5", upstreamId: "claude-opus-5-5", readsImages: true },
+    ]);
+    const work = await idOf("user-a", "Work");
+    const saved = await keys().update(signedIn("user-a"), work, { picks: { modelId: SONNET_ID, fastModelId: null, modes: { implement: OPUS_ID, plan: OPUS_ID } } });
+    expect(saved.picks).toEqual({ modelId: SONNET_ID, fastModelId: null, modes: { implement: OPUS_ID, plan: OPUS_ID } });
+    const replaced = await keys().update(signedIn("user-a"), work, { picks: { modelId: null, fastModelId: null, modes: { review: SONNET_ID } } });
+    expect(replaced.picks).toEqual({ modelId: null, fastModelId: null, modes: { review: SONNET_ID } });
+    const unknown = "00000000-0000-4000-8000-00000000000c";
+    expect(await rejection(keys().update(signedIn("user-a"), work, { picks: { modelId: null, fastModelId: null, modes: { verify: unknown } } }))).toMatchObject({ field: "modes.verify" });
+    expect((await keys().mine(signedIn("user-a"))).keys.find((key) => key.id === work)?.picks.modes).toEqual({ review: SONNET_ID });
+    await keys().update(signedIn("user-a"), work, { picks: { modelId: null, fastModelId: null, modes: {} } });
   });
 
   it("pages the history, newest first", async () => {

@@ -1,6 +1,6 @@
 import { Inject, Injectable, Logger } from "@nestjs/common";
 import { InjectDrizzle } from "@nestjs/drizzle";
-import { type AddLlmKey, type LlmKey, type LlmKeyEvents, MAX_LLM_KEYS, type MyLlmKeys, type KeyModelPicks, type OfferedModel, type ProviderId, type ReplaceLlmKey, type SavedLlmKey, type SetKeyTarget, type UpdateLlmKey } from "@open-macaron/contracts";
+import { type AddLlmKey, type LlmKey, type LlmKeyEvents, MAX_LLM_KEYS, Mode, type MyLlmKeys, type KeyModelPicks, type OfferedModel, type ProviderId, type ReplaceLlmKey, type SavedLlmKey, type SetKeyTarget, type UpdateLlmKey } from "@open-macaron/contracts";
 import { and, asc, count, desc, eq, gte, inArray, lt, ne, or, sql } from "drizzle-orm";
 import type { Gateway, KeyCheck } from "@open-macaron/providers";
 import { keyDeletedMeanwhile, MonthlyCapService } from "../accounts/monthly-cap.service.ts";
@@ -12,7 +12,7 @@ import { describeError, FieldRefused, FreshSessionRequired, KeyStorageUnavailabl
 import type { Upstream } from "../budget/run-keys.ts";
 import { toMicros } from "../common/money.ts";
 import type { Db } from "../db/db.module.ts";
-import { llmEndpoints, llmKeyEvents, llmKeys, llmKeyTargets, runs, threads } from "../db/schema.ts";
+import { llmEndpoints, llmKeyEvents, llmKeyModeModels, llmKeys, llmKeyTargets, runs, threads } from "../db/schema.ts";
 import { RESOLVE } from "../endpoints/endpoints.service.ts";
 import { publicHostRefusal, type Resolve } from "../endpoints/public-address.ts";
 import { KeyRing, keyAad } from "./key-ring.ts";
@@ -26,8 +26,14 @@ export const FRESH_SESSION_MS = 10 * 60_000;
 export const SAVE_ATTEMPTS_PER_HOUR = 5;
 const HOUR_MS = 3_600_000;
 
-/** A key's model picks, as fields of `KeyModelPicks`. */
-const PICK_FIELDS: readonly (keyof KeyModelPicks)[] = ["modelId", "fastModelId", "reviewModelId"];
+/** A key's model picks, as fields of `KeyModelPicks`; a mode's is `modes.<mode>`. */
+function pickedModels(picks: KeyModelPicks): readonly { readonly field: string; readonly id: string | null }[] {
+  return [
+    { field: "modelId", id: picks.modelId },
+    { field: "fastModelId", id: picks.fastModelId },
+    ...Mode.options.map((mode) => ({ field: `modes.${mode}`, id: picks.modes[mode] ?? null })),
+  ];
+}
 
 /** At most this many organisations and repositories per user name another key than their default. */
 export const MAX_KEY_TARGETS = 200;
@@ -247,9 +253,8 @@ export class LlmKeysService {
       if (input.picks !== undefined) {
         // Among what its endpoint offers at a price; the database also keeps them on its endpoint.
         const offered = new Set((await this.offeredModels(key.endpointId)).map((model) => model.id));
-        for (const field of PICK_FIELDS) {
-          const picked = input.picks[field];
-          if (picked !== null && !offered.has(picked)) throw new FieldRefused(field, "Pick one of the models this key's endpoint offers.");
+        for (const { field, id } of pickedModels(input.picks)) {
+          if (id !== null && !offered.has(id)) throw new FieldRefused(field, "Pick one of the models this key's endpoint offers.");
         }
       }
       // The old default first: one default per user, enforced by a unique index.
@@ -261,10 +266,19 @@ export class LlmKeysService {
           ...(input.isDefault === undefined ? {} : { isDefault: true }),
           ...(input.monthlyCapUsd === undefined ? {} : { monthlyCapMicros: input.monthlyCapUsd === null ? null : toMicros(input.monthlyCapUsd) }),
           ...(input.monthlyTokenCap === undefined ? {} : { monthlyTokenCap: input.monthlyTokenCap }),
-          ...(input.picks === undefined ? {} : { modelId: input.picks.modelId, fastModelId: input.picks.fastModelId, reviewModelId: input.picks.reviewModelId }),
+          ...(input.picks === undefined ? {} : { modelId: input.picks.modelId, fastModelId: input.picks.fastModelId }),
           updatedAt: now,
         })
         .where(eq(llmKeys.id, keyId));
+      if (input.picks !== undefined) {
+        const { modes } = input.picks;
+        const rows = Mode.options.flatMap((mode) => {
+          const modelId = modes[mode];
+          return modelId === undefined ? [] : [{ keyId, endpointId: key.endpointId, mode, modelId }];
+        });
+        await tx.delete(llmKeyModeModels).where(eq(llmKeyModeModels.keyId, keyId));
+        if (rows.length > 0) await tx.insert(llmKeyModeModels).values(rows);
+      }
     });
     const [row] = await this.db.select({ key: llmKeys, endpoint: llmEndpoints }).from(llmKeys).innerJoin(llmEndpoints, eq(llmEndpoints.id, llmKeys.endpointId)).where(eq(llmKeys.id, keyId));
     if (row === undefined) throw new FieldRefused("id", "This key doesn't exist.");
@@ -403,11 +417,13 @@ export class LlmKeysService {
     return view;
   }
 
-  /** The user's keys as they see them: a query for their targets and three for their month, whatever their number. */
+  /** The user's keys as they see them: a query for their targets, one for their mode picks and three for their month, whatever their number. */
   private async views(userId: string, rows: readonly { readonly key: KeyRow; readonly endpoint: EndpointRow }[]): Promise<LlmKey[]> {
-    const [targets, months] = await Promise.all([
+    const keyIds = rows.map(({ key }) => key.id);
+    const [targets, months, modePicks] = await Promise.all([
       this.db.select({ keyId: llmKeyTargets.keyId, target: llmKeyTargets.target }).from(llmKeyTargets).where(eq(llmKeyTargets.userId, userId)).orderBy(asc(llmKeyTargets.target)),
       this.caps.months(rows.map(({ key }) => key)),
+      keyIds.length === 0 ? [] : this.db.select().from(llmKeyModeModels).where(inArray(llmKeyModeModels.keyId, keyIds)),
     ]);
     return rows.map(({ key, endpoint }) => {
       const month = months.get(key.id);
@@ -421,7 +437,11 @@ export class LlmKeysService {
         status: key.status,
         targets: targets.filter((target) => target.keyId === key.id).map(({ target }) => target),
         month,
-        picks: { modelId: key.modelId, fastModelId: key.fastModelId, reviewModelId: key.reviewModelId },
+        picks: {
+          modelId: key.modelId,
+          fastModelId: key.fastModelId,
+          modes: Object.fromEntries(modePicks.filter((pick) => pick.keyId === key.id).map((pick) => [pick.mode, pick.modelId])),
+        },
         validatedAt: key.validatedAt.toISOString(),
         createdAt: key.createdAt.toISOString(),
         updatedAt: key.updatedAt.toISOString(),
