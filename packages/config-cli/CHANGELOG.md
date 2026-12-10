@@ -1,5 +1,13 @@
 # @open-macaron/config-cli
 
+## 0.3.7
+
+### Patch Changes
+
+- Updated dependencies [ae72260]
+  - @open-macaron/contracts@0.27.0
+  - @open-macaron/owners@0.1.31
+
 ## 0.3.6
 
 ### Patch Changes

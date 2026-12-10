@@ -1,5 +1,18 @@
 # @open-macaron/controller
 
+## 0.32.0
+
+### Minor Changes
+
+- ae72260: Pick a key's model per mode: plan and implement on one model, review and verify on another. A mode without a pick runs on the key's model; the review model becomes the `review` pick, which also checks a full review's rules. The release carries a migration: take a production dump before merging it.
+
+### Patch Changes
+
+- Updated dependencies [ae72260]
+  - @open-macaron/contracts@0.27.0
+  - @open-macaron/providers@0.2.2
+  - @open-macaron/review@0.5.11
+
 ## 0.31.3
 
 ### Patch Changes
