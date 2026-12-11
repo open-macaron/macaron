@@ -90,7 +90,7 @@ The merge-base is `git merge-base HEAD <target branch>`, fetching the target bra
 
 ## 4. The `ux-verify` Skill
 
-`environments/podman-desktop/skills/ux-verify/SKILL.md`, copied to `$MACARON_ENV/skills/ux-verify/` by the environment. The environment’s `AGENTS.md` gets one paragraph: when the request is about UX, accessibility, design or visuals, follow it. It is the two local skills merged and rewritten for a run where nobody can answer questions:
+`environments/podman-desktop/skills/ux-verify/SKILL.md`, linked into `$MACARON_ENV/skills/ux-verify/` by the environment (`ln -s "$ACTION_PATH/skills/ux-verify" "$MACARON_ENV/skills/ux-verify"`): one source, no copy to keep in sync. It is text only; the tools stay copied, as they need `npm ci` in `$MACARON_ENV/tools`. On Windows, Git Bash’s `ln -s` makes a copy unless `MSYS=winsymlinks:nativestrict` is set, and native links need an administrator or Developer Mode (hosted Windows runners run as an administrator); where a link can’t be made, the environment copies. The environment’s `AGENTS.md` gets one paragraph: when the request is about UX, accessibility, design or visuals, follow it. It is the two local skills merged and rewritten for a run where nobody can answer questions:
 
 1. **Read before running.** The diff, the full changed files and their base versions, the shared layout component that hosts a changed snippet, `DESIGN-GUIDELINES.md`. Concerns are questions with a file and line; most need the app, some (a missing `aria-label`) don’t.
 2. **Plan small.** States from the diff and the concerns, not a checklist: one per rendered variant the change touches, at the wide size, plus a narrow one when layout changed, plus narrower ones when text can wrap. Themes: all four when colours, tokens or contrast are involved; the current one otherwise.
@@ -172,7 +172,7 @@ Generic ones go to `global/rules/a11y/`, Podman Desktop’s to `projects/podman-
 
 1. **Spike, in the runner:** `screenshot.mjs --scale 2 --themes all` on a `verify` run on the sandbox. A 1451×975 viewport must give 2902×1950 images in four themes. Fallback: launch Electron with `--force-device-scale-factor=2`.
 2. **Tools:** the rest of `screenshot.mjs`’s options, `compose.mjs`, `contrast.mjs`, each with a self-test (the crop cases of `crop.selftest.cjs`, known WCAG pairs, sampled pixels of a composite: a `#f0f` outline pixel at the rect).
-3. **Skill and the `AGENTS.md` paragraph,** then live on the sandbox: a pull request with a deliberate contrast regression and an overflow at a narrow width → `verify the UX` → a fix → `verify the UX` again: findings, composites, ✅ fixed, cost. Then a copy of the podman-desktop#19398 change: the bot must find what the local skill found.
+3. **Skill and the `AGENTS.md` paragraph.** First check the link on the hosted runners: a real symlink on Linux and on Windows (with `MSYS=winsymlinks:nativestrict`), readable by the agent; macOS once an environment runs there (Podman Desktop can’t: no nested virtualisation). Then live on the sandbox: a pull request with a deliberate contrast regression and an overflow at a narrow width → `verify the UX` → a fix → `verify the UX` again: findings, composites, ✅ fixed, cost. Then a copy of the podman-desktop#19398 change: the bot must find what the local skill found.
 4. **Knowledge rules** (§5), in parallel.
 5. **Measure cost** on 5 real Podman Desktop pull requests, then propose the budget.
 
