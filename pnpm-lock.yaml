@@ -219,8 +219,8 @@ catalogs:
       specifier: 22.0.1
       version: 22.0.1
     '@octokit/webhooks':
-      specifier: 14.3.0
-      version: 14.3.0
+      specifier: 14.4.0
+      version: 14.4.0
     '@playwright/test':
       specifier: 1.65.1
       version: 1.65.1
@@ -566,7 +566,7 @@ importers:
         version: 22.0.1
       '@octokit/webhooks':
         specifier: 'catalog:'
-        version: 14.3.0
+        version: 14.4.0
       '@open-macaron/contracts':
         specifier: workspace:*
         version: link:../contracts
@@ -1697,8 +1697,8 @@ packages:
     resolution: {integrity: sha512-MFlzzoDJVw/GcbfzVC1RLR36QqkTLUf79vLVO3D+xn7r0QgxnFoLZgtrzxiQErAjFUOdH6fas2KeQJ1yr/qaXQ==}
     engines: {node: '>= 20'}
 
-  '@octokit/webhooks@14.3.0':
-    resolution: {integrity: sha512-fDVM5r8BlsgPCOm/GcA62SwVyee/xD//K77srXGejfrfvVJXAaUFKfwizM4wN4/SK4SbFEYXgA+BWu71oJPRbQ==}
+  '@octokit/webhooks@14.4.0':
+    resolution: {integrity: sha512-57GZHV1NpPeBw3I9q/R1RD0uvh0EJm5perGiGmJayUwlPMDhlx8DYYS/CNBYtA23O/0OLmc82YJI+RKp6pcLXw==}
     engines: {node: '>= 20'}
 
   '@open-draft/until@3.0.1':
@@ -5798,7 +5798,7 @@ snapshots:
 
   '@octokit/webhooks-methods@6.0.0': {}
 
-  '@octokit/webhooks@14.3.0':
+  '@octokit/webhooks@14.4.0':
     dependencies:
       '@octokit/openapi-webhooks-types': 12.2.0
       '@octokit/request-error': 7.1.2
