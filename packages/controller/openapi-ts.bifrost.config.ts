@@ -7,7 +7,7 @@ import { defineConfig } from "@hey-api/openapi-ts";
  */
 export default defineConfig({
   input: "https://raw.githubusercontent.com/maximhq/bifrost/a05ea20e68bf116a35e9f05b1a3d749624b3935e/docs/openapi/openapi.json",
-  output: { path: "./src/generated/bifrost", importFileExtension: ".ts" },
+  output: { path: "./src/generated/bifrost", module: { extension: ".ts" } },
   parser: {
     filters: {
       operations: {
