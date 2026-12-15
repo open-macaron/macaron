@@ -6,7 +6,7 @@ minimumReleaseAge: 4320
 
 catalog:
   # Release management (versions, changelogs, tags): .changeset/
-  "@changesets/cli": 3.1.0
+  "@changesets/cli": 3.2.0
   # Framework
   "@nestjs/common": 12.6.3
   "@nestjs/core": 12.6.3
