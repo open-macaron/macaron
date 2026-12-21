@@ -31,7 +31,7 @@ catalog:
   fflate: 0.8.4
   deepmerge-ts: 8.0.2
   # Hand-rolled code replaced by maintained libraries
-  file-type: 22.3.0
+  file-type: 22.4.0
   "@secretlint/core": 14.1.0
   mdast-util-from-markdown: 2.1.0
   mdast-util-gfm: 3.1.0
