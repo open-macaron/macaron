@@ -8,8 +8,10 @@ name: dependabot-changeset
 # workflow_run, so that this file always comes from main: under pull_request the PR's own version
 # would run, with a token that can write. GitHub blocks pull_request_target, which would do the same,
 # on public repositories (#315). A workflow_run job can write and read secrets, so it must never check
-# out or run anything of the PR: the manifests are main's, the bumps come from the message of a commit
-# Dependabot signed. The release app's key is read only once the changeset is written.
+# out or run anything of the PR: the manifests are main's, the bumps come from a commit's message.
+#
+# No concurrency group: the commit is refused once the branch has moved, so a bump gets one changeset
+# at most.
 on:
   workflow_run:
     workflows: [ci]
@@ -18,14 +20,14 @@ on:
 
 permissions: {}
 
-concurrency:
-  group: dependabot-changeset-${{ github.event.workflow_run.head_branch }}
-  cancel-in-progress: true
+defaults:
+  run:
+    shell: bash # with pipefail, which the default shell lacks
 
 jobs:
   changeset:
     # Dependabot's branches of this repository, never a fork's of the same name. The actor isn't
-    # checked: anyone can make Dependabot the actor of a run. The commit's author is, below.
+    # checked: anyone can make Dependabot the actor of a run.
     if: >-
       github.event.workflow_run.event == 'pull_request' &&
       github.event.workflow_run.head_repository.full_name == github.repository &&
@@ -47,14 +49,15 @@ jobs:
           persist-credentials: false
       - id: changeset
         run: |
-          # The PR this commit is still the head of. A maintainer's push, or the changeset below, isn't
-          # Dependabot's commit: nothing to add.
+          # The head of an open PR that Dependabot opened: only someone with write access can put
+          # another commit there. The author tells a maintainer's push and the changeset below from
+          # Dependabot's commits. It proves nothing: anyone can sign a commit that names another author.
           pr="$(gh api "repos/$GITHUB_REPOSITORY/commits/$HEAD_SHA/pulls" \
             --jq '.[] | select(.state == "open" and .head.sha == env.HEAD_SHA and .user.login == "dependabot[bot]") | .number')"
           message="$(gh api "repos/$GITHUB_REPOSITORY/commits/$HEAD_SHA" \
             --jq 'select(.author.login == "dependabot[bot]" and .commit.verification.verified) | .commit.message')"
           if [[ -z "$pr" || -z "$message" ]]; then
-            echo "$HEAD_SHA is not the head of a Dependabot PR, signed by Dependabot"
+            echo "$HEAD_SHA is not a commit of Dependabot's at the head of its open PR"
             exit 0
           fi
           file=".changeset/dependabot-$pr.md"
@@ -65,11 +68,14 @@ jobs:
           packages=()
           if [[ "$BRANCH" == dependabot/docker/* ]]; then
             # One update across both Containerfiles names one directory only: take the PR's files.
-            while read -r dir; do
+            # Into a variable first: a failure inside <(…) would pass for "no package".
+            dirs="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$pr/files" --paginate \
+              --jq '.[].filename | select(test("^packages/[^/]+/Containerfile$")) | sub("/Containerfile$"; "")')"
+            for dir in $dirs; do
               packages+=("$(jq -r .name "$dir/package.json")")
-            done < <(gh api "repos/$GITHUB_REPOSITORY/pulls/$pr/files" --paginate \
-              --jq '.[].filename | select(test("^packages/[^/]+/Containerfile$")) | sub("/Containerfile$"; "")')
+            done
           else
+            rows="$(jq -r '.[] | [."dependency-type", ."dependency-name"] | @tsv' <<< "$updates")"
             while IFS=$'\t' read -r type name; do
               for manifest in packages/*/package.json; do
                 # A transitive bump can land in any package's build: release them all.
@@ -79,7 +85,7 @@ jobs:
                   packages+=("$(jq -r .name "$manifest")")
                 fi
               done
-            done < <(jq -r '.[] | [."dependency-type", ."dependency-name"] | @tsv' <<< "$updates")
+            done <<< "$rows"
           fi
           if (( ${#packages[@]} == 0 )); then
             echo "No package to release"
@@ -106,10 +112,18 @@ jobs:
           client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
           private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
           permission-contents: write
+      # Refused when the branch has moved since: a new push of Dependabot's has a run of its own.
       - if: steps.changeset.outputs.file != ''
         env:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
           FILE: ${{ steps.changeset.outputs.file }}
-        run: >-
-          gh api --method PUT "repos/$GITHUB_REPOSITORY/contents/$FILE" --silent
-          -f branch="$BRANCH" -f content="$(base64 -w0 "$RUNNER_TEMP/changeset.md")" -f message="chore(deps): add a changeset"
+        run: |
+          jq -n --arg content "$(base64 -w0 "$RUNNER_TEMP/changeset.md")" '{
+            query: "mutation ($input: CreateCommitOnBranchInput!) { createCommitOnBranch(input: $input) { commit { url } } }",
+            variables: { input: {
+              branch: { repositoryNameWithOwner: env.GITHUB_REPOSITORY, branchName: env.BRANCH },
+              expectedHeadOid: env.HEAD_SHA,
+              message: { headline: "chore(deps): add a changeset" },
+              fileChanges: { additions: [{ path: env.FILE, contents: $content }] }
+            } }
+          }' | gh api graphql --input - --jq .data.createCommitOnBranch.commit.url

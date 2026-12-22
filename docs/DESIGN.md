@@ -614,7 +614,7 @@ All `open-macaron` repos, the `runner` Actions logs, the images and the knowledg
 - **Upstream repos must be public.** The controller refuses to fork a private repo, so it can't be onboarded, because agent transcripts appear in public run logs. `GH_INTERACT` holds the `repo` scope all the same, which also reaches private repositories the bot can access: this rule, not the token, keeps the bot on public ones.
 - **The OIDC check uses immutable ids** (`repository_id`, `repository_owner_id`), not names. Anyone can fork `runner` and run its workflows in their fork, but their token carries another `repository_id` and is rejected. Manually dispatched runs without a ticket fail at bootstrap.
 - **Workflow hygiene:**
-  - no `pull_request_target` and no `workflow_run` triggers on untrusted input. `dependabot-changeset.yml` runs on `workflow_run`, for a commit signed by Dependabot on a branch of this repository only: it reads that commit's message, never checks out the PR, and uses the release app's key only to commit the changeset;
+  - no `pull_request_target` and no `workflow_run` triggers on untrusted input. `dependabot-changeset.yml` runs on `workflow_run`, only for the head of a PR that Dependabot opened from a branch of this repository, where nobody without write access can put a commit: it reads that commit's message, and never checks out or runs anything of the PR;
   - top-level `permissions: {}`;
   - actions pinned by SHA;
   - `zizmor` and `actionlint` on the workflows (wanted, not wired into `ci.yml` yet: #39).
