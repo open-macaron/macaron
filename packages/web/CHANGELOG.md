@@ -1,5 +1,11 @@
 # @open-macaron/web
 
+## 0.20.1
+
+### Patch Changes
+
+- 7aa4ca0: Bump `hummingbird/nodejs:24` (new digest).
+
 ## 0.20.0
 
 ### Minor Changes
