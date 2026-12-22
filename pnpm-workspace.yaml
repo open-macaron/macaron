@@ -101,7 +101,7 @@ catalog:
   "@vitest/coverage-v8": 5.1.2
   unplugin-swc: 2.0.0
   "@swc/core": 1.16.31
-  msw: 3.0.11
+  msw: 3.0.12
   "@testcontainers/postgresql": 12.2.3
   # The web app's end-to-end tests (packages/web/e2e)
   "@playwright/test": 1.66.1
