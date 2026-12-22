@@ -34,11 +34,12 @@ jobs:
       (startsWith(github.event.workflow_run.head_branch, 'dependabot/npm_and_yarn/') ||
       startsWith(github.event.workflow_run.head_branch, 'dependabot/docker/'))
     runs-on: ubuntu-24.04
-    # Limited to main, which workflow_run runs on: holds the release app's key (#320).
+    # The release app trusts this file's jobs in this environment, on main (#320).
     environment: version
     timeout-minutes: 5
     permissions:
       contents: read
+      id-token: write # authenticate as the release app, which has no stored key
       pull-requests: read
     env:
       GH_TOKEN: ${{ github.token }}
@@ -112,7 +113,6 @@ jobs:
         uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         with:
           client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
-          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
           permission-contents: write
       # Refused when the branch has moved since: a new push of Dependabot's has a run of its own.
       - if: steps.changeset.outputs.file != ''
