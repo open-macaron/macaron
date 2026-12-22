@@ -1,5 +1,11 @@
 # @open-macaron/agent-cli
 
+## 0.5.15
+
+### Patch Changes
+
+- 7ad1b14: Bump `p-retry` (8.0.1 → 9.0.0).
+
 ## 0.5.14
 
 ### Patch Changes

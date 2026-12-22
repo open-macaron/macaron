@@ -1,5 +1,13 @@
 # @open-macaron/controller
 
+## 0.32.1
+
+### Patch Changes
+
+- 7ad1b14: Bump `p-retry` (8.0.1 → 9.0.0).
+- 7aa4ca0: Bump `hummingbird/nodejs:24` (new digest).
+- 3cdef04: Bump `pg-boss` (12.39.0 → 12.40.0).
+
 ## 0.32.0
 
 ### Minor Changes
