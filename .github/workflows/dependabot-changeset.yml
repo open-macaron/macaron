@@ -5,70 +5,82 @@ name: dependabot-changeset
 # would pass CI and never be released. This adds a patch changeset for every package the bump
 # reaches; a bump that reaches none (Actions, root tooling) gets nothing.
 #
-# pull_request_target, not pull_request: the workflow and the actions it pins come from main, so a
-# bump of one of them only reaches the release app's key once it's merged. Under pull_request, the
-# PR's own version would run, and Dependabot runs only see Dependabot secrets, so the key would have
-# to be one. Nothing from the PR is checked out or executed: the manifests are main's, the bumps come
-# from Dependabot's metadata.
+# workflow_run, so that this file always comes from main: under pull_request the PR's own version
+# would run, with a token that can write. GitHub blocks pull_request_target, which would do the same,
+# on public repositories (#315). A workflow_run job can write and read secrets, so it must never check
+# out or run anything of the PR: the manifests are main's, the bumps come from the message of a commit
+# Dependabot signed. The release app's key is read only once the changeset is written.
 on:
-  pull_request_target:
-    types: [opened, synchronize, reopened]
+  workflow_run:
+    workflows: [ci]
+    # As CI starts, not once it's done: the changeset needs a run of its own.
+    types: [requested]
 
 permissions: {}
 
 concurrency:
-  group: dependabot-changeset-${{ github.event.pull_request.number }}
+  group: dependabot-changeset-${{ github.event.workflow_run.head_branch }}
   cancel-in-progress: true
 
 jobs:
   changeset:
-    # Dependabot's PRs, on its own pushes only: a maintainer's push and the app's commit below don't
-    # run this.
-    if: github.actor == 'dependabot[bot]' && github.event.pull_request.user.login == 'dependabot[bot]'
+    # Dependabot's branches of this repository, never a fork's of the same name. The actor isn't
+    # checked: anyone can make Dependabot the actor of a run. The commit's author is, below.
+    if: >-
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      (startsWith(github.event.workflow_run.head_branch, 'dependabot/npm_and_yarn/') ||
+      startsWith(github.event.workflow_run.head_branch, 'dependabot/docker/'))
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
       contents: read
       pull-requests: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      BRANCH: ${{ github.event.workflow_run.head_branch }}
+      HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
     steps:
-      - id: metadata
-        uses: dependabot/fetch-metadata@25dd0e34f4fe68f24cc83900b1fe3fe149efef98 # v3.1.0
       # main, read with jq only.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - id: changeset
-        env:
-          GH_TOKEN: ${{ github.token }}
-          UPDATES: ${{ steps.metadata.outputs.updated-dependencies-json }}
-          FILE: .changeset/dependabot-${{ github.event.pull_request.number }}.md
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-          PR: ${{ github.event.pull_request.number }}
         run: |
-          if gh api "repos/$GITHUB_REPOSITORY/contents/$FILE?ref=$HEAD_SHA" --silent 2> /dev/null; then
-            echo "$FILE is already there"
+          # The PR this commit is still the head of. A maintainer's push, or the changeset below, isn't
+          # Dependabot's commit: nothing to add.
+          pr="$(gh api "repos/$GITHUB_REPOSITORY/commits/$HEAD_SHA/pulls" \
+            --jq '.[] | select(.state == "open" and .head.sha == env.HEAD_SHA and .user.login == "dependabot[bot]") | .number')"
+          message="$(gh api "repos/$GITHUB_REPOSITORY/commits/$HEAD_SHA" \
+            --jq 'select(.author.login == "dependabot[bot]" and .commit.verification.verified) | .commit.message')"
+          if [[ -z "$pr" || -z "$message" ]]; then
+            echo "$HEAD_SHA is not the head of a Dependabot PR, signed by Dependabot"
             exit 0
           fi
+          file=".changeset/dependabot-$pr.md"
+          # Dependabot describes its bumps in a YAML document at the end of its commit message.
+          updates="$(sed -n '/^---$/,/^\.\.\.$/p' <<< "$message" | yq -o=json '.updated-dependencies')"
+          jq -e 'length > 0' <<< "$updates" > /dev/null
+
           packages=()
-          while IFS=$'\t' read -r ecosystem type name directory; do
-            case "$ecosystem" in
-              # One update across both Containerfiles names one directory only: take the PR's files.
-              docker)
-                while read -r dir; do
-                  packages+=("$(jq -r .name "$dir/package.json")")
-                done < <(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR/files" --paginate \
-                  --jq '.[].filename | select(test("^packages/[^/]+/Containerfile$")) | sub("/Containerfile$"; "")') ;;
-              npm_and_yarn)
-                for manifest in packages/*/package.json; do
-                  # A transitive bump can land in any package's build: release them all.
-                  if [[ "$type" == indirect ]] || jq -e --arg dep "$name" \
-                    '[.dependencies, .devDependencies, .peerDependencies, .optionalDependencies] | map(. // {} | has($dep)) | any' \
-                    "$manifest" > /dev/null; then
-                    packages+=("$(jq -r .name "$manifest")")
-                  fi
-                done ;;
-            esac
-          done < <(jq -r '.[] | [.packageEcosystem, .dependencyType, .dependencyName, .directory] | @tsv' <<< "$UPDATES")
+          if [[ "$BRANCH" == dependabot/docker/* ]]; then
+            # One update across both Containerfiles names one directory only: take the PR's files.
+            while read -r dir; do
+              packages+=("$(jq -r .name "$dir/package.json")")
+            done < <(gh api "repos/$GITHUB_REPOSITORY/pulls/$pr/files" --paginate \
+              --jq '.[].filename | select(test("^packages/[^/]+/Containerfile$")) | sub("/Containerfile$"; "")')
+          else
+            while IFS=$'\t' read -r type name; do
+              for manifest in packages/*/package.json; do
+                # A transitive bump can land in any package's build: release them all.
+                if [[ "$type" == indirect ]] || jq -e --arg dep "$name" \
+                  '[.dependencies, .devDependencies, .peerDependencies, .optionalDependencies] | map(. // {} | has($dep)) | any' \
+                  "$manifest" > /dev/null; then
+                  packages+=("$(jq -r .name "$manifest")")
+                fi
+              done
+            done < <(jq -r '.[] | [."dependency-type", ."dependency-name"] | @tsv' <<< "$updates")
+          fi
           if (( ${#packages[@]} == 0 )); then
             echo "No package to release"
             exit 0
@@ -78,29 +90,26 @@ jobs:
             printf '%s\n' "${packages[@]}" | sort -u | jq -R -r '"\(tojson): patch"'
             echo "---"
             echo
-            # One line: the changelog's entry. A base image's digest moves within its tag, and its
-            # previous "version" is that digest.
-            jq -r '"Bump " + (unique_by([.dependencyName, .newVersion]) | map(if .packageEcosystem == "docker"
-              then "`\(.dependencyName):\(.newVersion)` (new digest)"
-              else "`\(.dependencyName)` (\(.prevVersion) → \(.newVersion))" end) | join(", ")) + "."' <<< "$UPDATES"
-          } > "$FILE"
-          cat "$FILE"
-          echo "content=$(base64 -w0 "$FILE")" >> "$GITHUB_OUTPUT"
-      # The commit is the app's: one made with GITHUB_TOKEN runs no workflow, and the required checks
-      # would never report on the PR's new head.
+            # One line: the changelog's entry. A base image's digest moves within its tag.
+            jq -r '"Bump " + (unique_by([."dependency-name", ."dependency-version"]) | map(if env.BRANCH | startswith("dependabot/docker/")
+              then "`\(."dependency-name"):\(."dependency-version")` (new digest)"
+              else "`\(."dependency-name")` to \(."dependency-version")" end) | join(", ")) + "."' <<< "$updates"
+          } > "$RUNNER_TEMP/changeset.md"
+          cat "$RUNNER_TEMP/changeset.md"
+          echo "file=$file" >> "$GITHUB_OUTPUT"
+      # The commit is the app's: one made with GITHUB_TOKEN runs no workflow, and a CI run started by
+      # hand (workflow_dispatch) doesn't count for the checks main's ruleset requires.
       - id: app-token
-        if: steps.changeset.outputs.content != ''
+        if: steps.changeset.outputs.file != ''
         uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         with:
           client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
           private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
           permission-contents: write
-      - if: steps.changeset.outputs.content != ''
+      - if: steps.changeset.outputs.file != ''
         env:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
-          BRANCH: ${{ github.event.pull_request.head.ref }}
-          CONTENT: ${{ steps.changeset.outputs.content }}
-          FILE: .changeset/dependabot-${{ github.event.pull_request.number }}.md
+          FILE: ${{ steps.changeset.outputs.file }}
         run: >-
           gh api --method PUT "repos/$GITHUB_REPOSITORY/contents/$FILE" --silent
-          -f branch="$BRANCH" -f content="$CONTENT" -f message="chore(deps): add a changeset"
+          -f branch="$BRANCH" -f content="$(base64 -w0 "$RUNNER_TEMP/changeset.md")" -f message="chore(deps): add a changeset"
