@@ -24,6 +24,8 @@ concurrency:
 jobs:
   changesets:
     runs-on: ubuntu-24.04
+    # Limited to main: holds the release app's key (#320).
+    environment: version
     timeout-minutes: 10
     permissions:
       contents: write

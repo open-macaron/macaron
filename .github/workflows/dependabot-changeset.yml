@@ -34,6 +34,8 @@ jobs:
       (startsWith(github.event.workflow_run.head_branch, 'dependabot/npm_and_yarn/') ||
       startsWith(github.event.workflow_run.head_branch, 'dependabot/docker/'))
     runs-on: ubuntu-24.04
+    # Limited to main, which workflow_run runs on: holds the release app's key (#320).
+    environment: version
     timeout-minutes: 5
     permissions:
       contents: read
