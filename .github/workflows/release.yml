@@ -24,9 +24,12 @@ concurrency:
 jobs:
   changesets:
     runs-on: ubuntu-24.04
+    # The release app trusts this file's jobs in this environment, on main (#320).
+    environment: version
     timeout-minutes: 10
     permissions:
       contents: write
+      id-token: write # authenticate as the release app, which has no stored key
       pull-requests: write
     outputs:
       released: ${{ steps.released.outputs.names }}
@@ -51,7 +54,6 @@ jobs:
         uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         with:
           client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
-          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
           permission-contents: write
           permission-pull-requests: write
       - id: changesets
