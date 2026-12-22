@@ -9,6 +9,7 @@ export default defineConfig({
   ssr: { resolve: { conditions: ["@open-macaron/source"] } },
   test: {
     projects: [
+      { extends: true, test: { name: "scripts", include: ["scripts/test/**/*.test.ts"] } },
       { extends: true, test: { name: "contracts", include: ["packages/contracts/test/**/*.test.ts"] } },
       { extends: true, test: { name: "agent-cli", include: ["packages/agent-cli/test/**/*.test.ts"] } },
       { extends: true, test: { name: "knowledge-cli", include: ["packages/knowledge-cli/test/**/*.test.ts"] } },

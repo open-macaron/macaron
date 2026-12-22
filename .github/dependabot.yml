@@ -1,6 +1,6 @@
 # Security updates open as soon as an advisory is published; version updates are checked daily and
-# grouped, so a group's PR is updated in place. A bump that touches a package gets its changeset from
-# dependabot-changeset.yml.
+# grouped, so a group's PR is updated in place. A bump that reaches a package is released by
+# release.yml, which writes its changeset on main.
 version: 2
 
 updates:

@@ -11,7 +11,7 @@
   },
   "scripts": {
     "build": "pnpm --recursive --sort run build",
-    "typecheck": "pnpm --recursive run typecheck",
+    "typecheck": "tsc -p . && pnpm --recursive run typecheck",
     "lint": "eslint --max-warnings 0 .",
     "test": "vitest run",
     "test:watch": "vitest",
@@ -33,6 +33,8 @@
     "typescript": "catalog:",
     "typescript-eslint": "catalog:",
     "unplugin-swc": "catalog:",
-    "vitest": "catalog:"
+    "vitest": "catalog:",
+    "yaml": "catalog:",
+    "zod": "catalog:"
   }
 }

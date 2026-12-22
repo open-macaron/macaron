@@ -1,7 +1,8 @@
 name: release
 
 # Every push to main runs this, and changesets decides what happens (.changeset/README.md):
-#   - Changesets are pending → changesets/action opens or updates the "Version Packages" PR,
+#   - Changesets are pending, or dependencies moved since a package's last release
+#     (scripts/write-dependency-changesets.ts) → changesets/action opens or updates the "Version Packages" PR,
 #     which bumps versions, writes CHANGELOG.md and bumps dependents. Nothing is built.
 #   - That PR merges itself once CI is green (auto-merge, below). On that push, `changeset publish`
 #     tags each released package (`@open-macaron/<package>@<version>`; every package is private, so
@@ -43,6 +44,9 @@ jobs:
         with:
           node-version-file: .node-version
       - run: pnpm install --frozen-lockfile
+      # Dependabot's bumps carry no changeset (.changeset/README.md): written here, from main's own
+      # code and before any token exists, so no workflow a PR triggers needs the release app's key.
+      - run: node scripts/write-dependency-changesets.ts
       # A one-hour token of the org's open-macaron-release app, limited to this repository and to
       # what changesets needs. GitHub runs no workflow on a PR opened or updated with GITHUB_TOKEN,
       # so without the app the Version Packages PR gets CI only when run by hand.
