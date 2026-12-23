@@ -66,7 +66,7 @@ catalog:
   "@sveltejs/kit": 3.5.3
   "@sveltejs/adapter-node": 6.0.7
   "@sveltejs/vite-plugin-svelte": 7.3.3
-  svelte: 5.61.1
+  svelte: 5.62.0
   svelte-check: 4.8.1
   vite: 8.4.4
   "@vitejs/plugin-basic-ssl": 2.3.0
@@ -77,7 +77,7 @@ catalog:
   globals: 17.15.0
   # shadcn-svelte (components vendored in packages/web/src/lib/components/ui) and what they import
   shadcn-svelte: 1.8.2
-  bits-ui: 2.24.2
+  bits-ui: 2.24.3
   "@internationalized/date": 3.12.4
   "@lucide/svelte": 1.94.0
   "@fontsource-variable/inter": 5.3.2
