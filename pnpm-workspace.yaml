@@ -29,7 +29,7 @@ catalog:
   zod: 4.6.7
   yaml: 2.9.1
   fflate: 0.8.4
-  deepmerge-ts: 8.0.2
+  deepmerge-ts: 8.0.3
   # Hand-rolled code replaced by maintained libraries
   file-type: 22.4.0
   "@secretlint/core": 14.1.0
