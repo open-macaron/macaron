@@ -74,7 +74,7 @@ catalog:
   "@tailwindcss/vite": 4.3.5
   eslint-plugin-svelte: 3.24.1
   svelte-eslint-parser: 1.13.0
-  globals: 17.15.0
+  globals: 17.15.1
   # shadcn-svelte (components vendored in packages/web/src/lib/components/ui) and what they import
   shadcn-svelte: 1.8.2
   bits-ui: 2.24.2
@@ -96,12 +96,12 @@ catalog:
   "@types/node": 24.19.5
   eslint: 10.17.0
   "@eslint/js": 10.0.1
-  typescript-eslint: 8.76.0
+  typescript-eslint: 8.77.0
   vitest: 5.1.2
   "@vitest/coverage-v8": 5.1.2
   unplugin-swc: 2.0.0
-  "@swc/core": 1.16.31
-  msw: 3.0.12
+  "@swc/core": 1.16.32
+  msw: 3.0.13
   "@testcontainers/postgresql": 12.2.3
   # The web app's end-to-end tests (packages/web/e2e)
   "@playwright/test": 1.66.1
