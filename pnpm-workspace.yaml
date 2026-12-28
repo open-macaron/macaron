@@ -29,7 +29,7 @@ catalog:
   zod: 4.6.7
   yaml: 2.9.1
   fflate: 0.8.4
-  deepmerge-ts: 8.0.2
+  deepmerge-ts: 8.0.3
   # Hand-rolled code replaced by maintained libraries
   file-type: 22.4.0
   "@secretlint/core": 14.1.0
@@ -49,7 +49,7 @@ catalog:
   diff: 9.0.0
   "@octokit/webhooks": 14.4.0
   # Users: GitHub sign-in and sessions (controller), its client (web)
-  better-auth: 1.7.31
+  better-auth: 1.7.32
   # Approved LLM endpoints: only public unicast addresses (IPv4 and IPv6 ranges, IPv4-mapped included)
   ipaddr.js: 2.5.0
   # GitHub, OIDC
